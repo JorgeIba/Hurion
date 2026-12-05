@@ -100,10 +100,10 @@ Use a test guild, a fresh database copy, and two Discord accounts (one student a
    - plus one non-Codeforces URL
 5. **First sync:** the student runs `/judge sync`. The report numbers match exactly, and `!score` and the web scoreboard update within the exporter's debounce window.
 6. **Second sync:** an immediate second sync hits the cooldown. After 5 minutes, it reports 0 new.
-7. **Pending proposal:** the student proposes the never-attempted problem with `/ac submit`, then gets AC on Codeforces and syncs. The proposal card can no longer be approved, and the problem is solved once.
+7. **Pending proposal:** the student proposes the never-attempted problem with `/ac submit`, then gets AC on Codeforces. Wait 5 minutes for the cooldown from step 6, then sync. The proposal card can no longer be approved, and the problem is solved once.
 8. **Mentor sync:** the mentor syncs the student. With a class-specific `mentor_role_id` configured, only classes the mentor manages are synced. The student cannot sync the mentor.
-9. **Failure path:** restart with `CODEFORCES_API_URL=http://127.0.0.1:9`. A sync fails privately and nothing changes.
-10. **Rate limit:** two accounts sync at the same moment. Both succeed, and the logs show spaced requests.
+9. **Failure path:** the mentor adds another Codeforces problem the student hasn't solved; without one, the sync never calls Codeforces. Restart with `CODEFORCES_API_URL=http://127.0.0.1:9`. A sync fails privately and nothing changes.
+10. **Rate limit:** restart without the URL override. The student and the mentor both sync the student at the same moment. Both succeed, and the logs show spaced requests.
 11. **Rollback rehearsal:** remove the command registration locally, restart, and confirm `/judge` disappears from the guild. Restore it.
 
 ## 6. Commands to Run and Report

@@ -6,7 +6,7 @@
 
 Hurion is a Go Discord bot for competitive-programming classes (see `README.md`, `docs/ARCHITECTURE.md`). Stage 1 added a judge-neutral `Judge` port and `JudgeRegistry` (`app/services/judges.go`), domain types (`app/services/service_model/judge.go`), and a Codeforces client (`app/providers/judges/codeforces`). None of them are wired into the bot yet.
 
-This stage lets a Discord member link a Codeforces handle to their Discord identity. They prove ownership by submitting a **compilation error** to a given problem. Members can also unlink and look up linked handles. **No ACs are recorded in this stage.**
+This stage lets a Discord member link a Codeforces handle to their Discord identity. They prove ownership by submitting a **compilation error** to a randomly chosen problem. Members can also unlink and look up linked handles. **No ACs are recorded in this stage.**
 
 Read before starting:
 - `.ai/CONTEXT.md`, `.ai/TESTING.md`, `docs/ARCHITECTURE.md`, ADR 0005
@@ -117,7 +117,6 @@ type LinkChallenge struct {
 
 const LinkChallengeTTL = 10 * time.Minute
 const linkVerificationLookback = 200     // submissions fetched by CompleteLink; see below
-const linkClockSkew = 30 * time.Second   // tolerance before IssuedAt
 
 func (s *JudgeAccountService) StartLink(ctx context.Context, user service_model.User, judge service_model.JudgeCode, handle string) (LinkChallenge, error)
 func (s *JudgeAccountService) CompleteLink(ctx context.Context, user service_model.User, challenge LinkChallenge) (service_model.JudgeAccount, error)
@@ -137,8 +136,8 @@ Add `service_model.JudgeAccount` mirroring the data model, with `Judge` typed as
 **`CompleteLink`:**
 1. If `challenge.UserID != user.UserID`, return `InternalError`.
 2. If `Now() - IssuedAt > LinkChallengeTTL`, return `ValidationError` ("expired, start again").
-3. Fetch `Submissions(ctx, handle, linkVerificationLookback)`. The limit must cover the whole challenge window: 200 submissions in 10.5 minutes would mean one every 3 seconds, so one request is enough and no paging is needed.
-4. Succeed only if some submission has `Problem == challenge.Problem.Problem`, `Verdict == VerdictCompilationError`, and `SubmittedAt >= IssuedAt - linkClockSkew`.
+3. Fetch `Submissions(ctx, handle, linkVerificationLookback)`. The limit must cover the whole challenge window: 200 submissions in 10 minutes would mean one every 3 seconds, so one request is enough and no paging is needed.
+4. Succeed only if some submission has `Problem == challenge.Problem.Problem`, `Verdict == VerdictCompilationError`, and `SubmittedAt >= IssuedAt`. Never accept an earlier submission: it could be someone else's public compilation error. If the clocks differ slightly, the member can submit again.
 5. If none matches, return `NotFoundInfoError` with an actionable message.
 6. On success, call `SaveJudgeAccount`. A data `RowConflictError` maps to `ConflictError`. This covers the handle being claimed by someone else between start and completion.
 
@@ -225,7 +224,7 @@ Pure builders for the link instructions (with the button component), the linked 
 ### 5.2 Service unit tests (`app/services/judge_account_service_test.go`)
 
 Use `mock_data.MockDataStore`, `mock_services.MockJudge`, and a fixed `Now`. Write table-driven cases with an `assertFunc` each:
-- **`StartLink` happy path:** the canonical handle is from the judge, `IssuedAt == Now()`, the problem is the judge's `VerificationProblem`, and **no** datastore writes happen (gomock fails on unexpected calls).
+- **`StartLink` happy path:** the canonical handle is from the judge, `IssuedAt == Now()`, the problem comes from one `VerificationProblem` call, and **no** datastore writes happen (gomock fails on unexpected calls).
 - **`StartLink` errors:**
   - unknown judge returns `ValidationError`
   - invalid handle returns `ValidationError`
@@ -239,9 +238,9 @@ Use `mock_data.MockDataStore`, `mock_services.MockJudge`, and a fixed `Now`. Wri
 - **`CompleteLink` fails without saving:**
   - the CE is on another problem
   - the verdict is WA on the right problem
-  - the CE is at `IssuedAt - 31s`
+  - the CE is at `IssuedAt - 1s`
   - no submissions
-- **Clock skew:** a CE at `IssuedAt - 29s` succeeds.
+- **Boundary:** a CE exactly at `IssuedAt` succeeds.
 - **Busy submitter:** a matching CE followed by 50 newer submissions succeeds. Assert that `Submissions` is called with `linkVerificationLookback`.
 - **Expired:** `Now = IssuedAt + 10m + 1s` returns `ValidationError` with **no** judge call.
 - **Wrong user:** a challenge for another user returns `InternalError` with no judge call.
@@ -274,9 +273,9 @@ The `recordingDiscordInteractionClient` isn't goroutine-safe. That's fine in thi
 ### 5.5 Manual verification in a test guild (record results in the PR)
 
 Run the bot against a **test guild** with `make run` and a real Codeforces account you control:
-1. `/judge link codeforces <your handle in different casing>`. The private message shows the canonical handle and the Watermelon (4A) link.
+1. `/judge link codeforces <your handle in different casing>`. The private message shows the canonical handle and a link to a random problem. Run the command again: the problem usually changes.
 2. Press Verify **before** submitting: you get the "not found" message.
-3. Submit `int main( {` to 4A on Codeforces. Wait for the CE verdict, then press Verify: the account is linked.
+3. Submit `int main( {` to the problem in the latest message. Wait for the CE verdict, then press Verify: the account is linked.
 4. Run `sqlite3 data/db.sqlite "select * from judge_accounts;"` and check the row.
 5. From a second Discord account, run `/judge link codeforces <same handle>`: it's refused.
 6. Run `/judge whois`, then `/judge unlink codeforces`, then `/judge whois`.

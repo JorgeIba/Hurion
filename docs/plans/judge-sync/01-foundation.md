@@ -128,7 +128,7 @@ type Judge interface {
     Code() service_model.JudgeCode
     DisplayName() string                                   // "Codeforces"
     ParseProblemURL(rawURL string) (service_model.ProblemRef, bool)
-    VerificationProblem() service_model.VerificationProblem
+    VerificationProblem() service_model.VerificationProblem // random on each call
     LookupHandle(ctx context.Context, handle string) (string, error) // canonical handle
     // Submissions returns newest-first submissions; limit <= 0 means the full history.
     Submissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error)
@@ -205,7 +205,7 @@ func New(opts Options) *Client  // implements services.Judge
 
 - **Shared limiter:** the rate limit applies to the whole process, so every client created without `Options.Limiter` uses one package-level limiter, `NewLimiter(2100*time.Millisecond, time.Now, ctxSleep)`. `New` never creates its own. Tests inject a limiter.
 - `Code()` returns `codeforces`. `DisplayName()` returns `Codeforces`.
-- `VerificationProblem()` returns `4/A` "Watermelon" with the URL `https://codeforces.com/problemset/problem/4/A`.
+- `VerificationProblem()` picks a problem with `crypto/rand` from a fixed list of at least 50 old, easy problems kept in the package (for example `4/A` "Watermelon", `https://codeforces.com/problemset/problem/4/A`). Submissions are public, so a single fixed problem would let someone claim another person's handle by reusing that person's compilation error.
 - **Handle validation:** validate locally before any request. A valid handle matches `^[A-Za-z0-9_.-]{3,24}$`; anything else returns `InvalidHandleError` and sends nothing. This also blocks `;`, which would inject extra handles into `user.info`.
 - **`LookupHandle`:** calls `user.info?handles=<h>` and returns `result[0].handle`. An empty result, or a `FAILED` comment containing `not found`, returns `HandleNotFoundError`.
 - **`Submissions`:** calls `user.status?handle=<h>` and adds `&from=1&count=<limit>` when `limit > 0`. Decode only the fields you need. Skip submissions without `problem.contestId`. Map each submission to a `Submission`, keyed with the same canonical key format as the URL parser.
@@ -298,6 +298,7 @@ Each case uses an `httptest.Server` that records the requests it receives and re
 | `Call limit exceeded` twice | `RateLimitedError`. Exactly 2 requests |
 | HTTP 502 with HTML body | `UnavailableError` |
 | Body larger than the cap (set a small cap in the test through an unexported option, or test the limit helper directly) | `UnavailableError`, including when the bytes before the cap are valid JSON. A body exactly at the cap decodes |
+| `VerificationProblem` | The list has at least 50 distinct entries. Every URL parses to its own `ProblemRef`. Repeated calls return more than one problem |
 | Two clients created without `Options.Limiter` | Both hold the same limiter (internal test; no requests) |
 | Server sleeps past the client timeout or context deadline | `UnavailableError`, and `errors.Is(err, context.DeadlineExceeded)` holds when the context expired |
 | Implements the port | `var _ services.Judge = (*codeforces.Client)(nil)` compiles |
@@ -314,7 +315,8 @@ go test -tags live -run TestLive -v ./app/providers/judges/codeforces/
 The cases, which share one client so the rate limiter applies:
 1. `LookupHandle(ctx, "tourist")` returns `"tourist"` with any casing. A clearly nonexistent handle (`"hurion_no_such_user_zz"`) returns `HandleNotFoundError`.
 2. `Submissions(ctx, "tourist", 5)` returns 5 or fewer submissions. Each has a non-empty key, and `SubmittedAt` is after 2010.
-3. **Gym coverage**, which records a fact for the ADR:
+3. Every verification problem exists in `problemset.problems` with the same name (one test-only call).
+4. **Gym coverage**, which records a fact for the ADR:
    - Call `contest.status?contestId=100001&from=1&count=20` through a small helper (test-only).
    - Take a handle from a non-ghost party.
    - Call `Submissions` for that handle and log whether any key has a contest ID of 100000 or more.

@@ -79,12 +79,12 @@ An empty `classIDs` returns an empty result without querying.
 ```go
 // RecordJudgeSync, in one transaction: ensures the user, inserts the ACs (RETURNING),
 // deletes pending_confirmations rows for every target pair, and sets
-// judge_accounts.last_synced_at = CURRENT_TIMESTAMP for (userID, judge).
+// judge_accounts.last_synced_at = CURRENT_TIMESTAMP for (userID, judge, handle).
 // Notifies data observers after commit. Empty targets still update last_synced_at.
-RecordJudgeSync(user User, judge string, targets []ACKey) ([]ACKey, error)
+RecordJudgeSync(user User, judge, handle string, targets []ACKey) ([]ACKey, error)
 ```
 
-Pending proposals are deleted for **all** target pairs, not only the inserted ones: once the judge confirms the AC, a pending proposal for it is stale either way. If the `judge_accounts` row is missing because it was unlinked mid-sync, return `dataerr.NotFoundError` and roll back everything.
+Pending proposals are deleted for **all** target pairs, not only the inserted ones: once the judge confirms the AC, a pending proposal for it is stale either way. `handle` is the one whose submissions were fetched. If no `judge_accounts` row matches all three values, the member unlinked or changed accounts mid-sync: return `dataerr.NotFoundError` and roll back everything.
 
 Run `make generate` after the interface changes.
 
@@ -157,17 +157,18 @@ Add the service to `Services` through `NewServicesWithJudges`.
    - no match, or a match on another judge: `OtherProblems++`
    - match and solved: `AlreadySolved++`
    - match and unsolved: a candidate
-4. **No candidates:** call `RecordJudgeSync(user, judge, nil)` to stamp `last_synced_at`, and return. **The judge is not called.**
+4. **No candidates:** call `RecordJudgeSync(user, judge, handle, nil)` to stamp `last_synced_at`, and return. **The judge is not called.**
 5. **Fetch:** `Submissions(ctx, handle, 0)` and group the submissions by `ProblemRef`.
 6. **Classify** each candidate: if it has any `Accepted` submission, it's an AC target; otherwise `StillUnsolved++`. Other verdicts aren't reported.
-7. **Record:** `RecordJudgeSync(user, judge, targets)`. `NewACs` holds the candidates whose pairs were returned, **sorted by class code, then problem ID** (the datastore returns them in no particular order). `AlreadyRecorded = len(targets) - len(inserted)`.
+7. **Record:** `RecordJudgeSync(user, judge, handle, targets)`. `NewACs` holds the candidates whose pairs were returned, **sorted by class code, then problem ID** (the datastore returns them in no particular order). `AlreadyRecorded = len(targets) - len(inserted)`.
 8. **Errors:**
 
    | Source | Maps to |
    | --- | --- |
    | `judgeerr.HandleNotFoundError` | `NotFoundInfoError` ("handle no longer exists; link again") |
    | `RateLimitedError`, `UnavailableError`, context errors | `InternalError` with a retry message. Wrap the original so `errors.Is(err, context.DeadlineExceeded)` still works |
-   | Datastore errors | `InternalError` via `MakeGeneralError` |
+   | `dataerr.NotFoundError` from `RecordJudgeSync` | `ConflictError` ("the linked account changed during the sync; run `/judge sync` again") |
+   | Other datastore errors | `InternalError` via `MakeGeneralError` |
 
    Any error leaves the database unchanged.
 
@@ -336,7 +337,7 @@ The report is one embed with one field per judge:
 - **Failed judge:** `⚠️ … — not synced: <reason>` with `Retry with /judge sync judge:<code>`.
 - **Skipped judge:** `⏳ … — synced recently; try again in M min`.
 
-Respect Discord limits: field value 1024 characters, at most 25 fields, 6000 characters in total. Truncate lists with `…and N more` and escape problem names.
+Respect Discord limits: field value 1024 characters, at most 25 fields, 6000 characters in total. Escape problem names. If a list doesn't fit, shorten it with `…and N more` and attach `new-acs.txt` to the same message, with one line for every new AC (judge, class, ID, name, URL). The report is then always complete without posting several messages.
 
 ## 5. Verification
 
@@ -350,6 +351,7 @@ Respect Discord limits: field value 1024 characters, at most 25 fields, 6000 cha
 | `TestGetProblemSolveStatesByClassIDs` | Correct `Solved` flags for two users across two classes. Problems of non-requested classes are excluded. Empty input makes no query. Ordering as documented |
 | `TestRecordJudgeSync` | Inserts and returns the new ACs. Deletes pending proposals for **all** targets (also already-solved ones). Doesn't touch pending proposals for other pairs or other users. Sets `last_synced_at`. Empty targets only set `last_synced_at` |
 | `TestRecordJudgeSyncRollsBackWhenAccountMissing` | No account row: `NotFoundError`, and no ACs, no deleted pending rows, and no user rows from this call |
+| `TestRecordJudgeSyncRollsBackWhenHandleChanged` | The stored handle differs from the one passed: same result as a missing row, and the new account's `last_synced_at` stays unset |
 | `TestRecordJudgeSyncNotifiesAfterCommit` | A registered data-change callback fires after commit (follow the pattern in `workflow/hook_test.go`) |
 
 ### 5.2 Service unit tests (`judge_sync_service_test.go`, mocks)
@@ -375,6 +377,7 @@ Table-driven, with an `assertFunc` per case:
 - **Order:** `RecordJudgeSync` returns pairs in shuffled order; `NewACs` is still sorted by class code, then problem ID.
 - **Inaccessible classes:** a problem in a class the target can't access is never a candidate. Its AC on the judge is ignored.
 - **Race:** `RecordJudgeSync` returns fewer pairs than its targets, so `AlreadyRecorded` equals the difference and `NewACs` excludes them.
+- **Account changed mid-sync:** `RecordJudgeSync` returns `NotFoundError`, so `Err` is `ConflictError`.
 - **No candidates:** the judge's `Submissions` is **not** called (gomock strict), and `RecordJudgeSync` is called with nil targets.
 - **Not linked:** `NotFoundInfoError`, with no judge call and no write.
 - **Judge errors:**
@@ -389,7 +392,7 @@ Table-driven, with an `assertFunc` per case:
 
 - **Presentation, with golden-style assertions on content:**
   - a three-class report with mixed sections
-  - truncation with 300 new ACs: every field is under 1024 characters, the total is under 6000, and the "…and N more" count is correct
+  - truncation with 300 new ACs: every field is under 1024 characters, the total is under 6000, the "…and N more" count is correct, and `new-acs.txt` lists all 300. A report that fits has no attachment
   - escaping of `*_~|` in problem names
   - failure-only output
   - skipped output
@@ -442,7 +445,7 @@ Prerequisite: your Codeforces account is linked (stage 2), and you have the stud
 4. **Undo:** a mentor runs `!undo_ac` for one of the problems. After the cooldown (or a restart, since cooldowns are in memory), sync re-records it.
 5. **Permissions:** from a non-mentor account, `/judge sync user:@you` is refused. From a mentor account it works, and only classes that mentor manages are synced.
 6. **Failure path:** start the bot with `CODEFORCES_API_URL=http://127.0.0.1:9` (nothing listening), then sync. You get a private failure message, the database is unchanged, and an immediate retry isn't blocked by a cooldown.
-7. **Rate limit:** two members sync at the same moment. Both succeed, and the logs show the requests spaced at least 2.1 seconds apart.
+7. **Rate limit:** restart without the URL override. The member and a mentor both sync that member at the same moment. Both succeed, and the logs show the requests spaced at least 2.1 seconds apart.
 
 ### 5.6 Commands to run and report
 

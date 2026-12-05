@@ -31,12 +31,12 @@ Out of scope for the first iteration:
 | Topic | Decision |
 | --- | --- |
 | Account storage | A judge-agnostic `judge_accounts` table; one account per user per judge; a handle is claimable once per judge |
-| Linking | Self-service only, with proof of handle ownership (a compilation error on a given problem) |
+| Linking | Self-service only, with proof of handle ownership (a compilation error on a randomly chosen problem, submitted after linking starts) |
 | Sync permissions | Any server member can sync themselves, across every class they can access. Syncing another member covers only the target's classes that the invoker manages, as decided by `Authorizer.CanManageClasses`; with no such class, the sync is refused |
 | Judge selection | Optional `judge` option; when omitted, sync every linked judge |
 | Failure handling | Each judge succeeds or fails independently and commits separately |
 | Problem matching | Derived from each problem's URL by the judge's parser; no schema change to `problems` |
-| Report | Lists the ACs actually inserted by this call, per judge |
+| Report | Lists the ACs actually inserted by this call, per judge. A list too long for Discord is also attached in full as a text file |
 | Solve time | `solved_at` is the sync time, matching other AC paths |
 | Undo | A mentor-removed AC that is still accepted on the judge is recorded again by the next sync |
 
