@@ -1,6 +1,6 @@
 # Implementation Plan: Judge Account Sync (Overview)
 
-**Parent decision:** [ADR 0005](../../adr/0005-judge-account-sync.md) (written in stage 1).
+**Parent decision:** ADR 0005, `docs/adr/0005-judge-account-sync.md`. The file doesn't exist yet; stage 1 creates it.
 
 This is the overview for the judge sync feature. Each review stage has its own self-contained plan in this directory:
 
@@ -32,7 +32,7 @@ Out of scope for the first iteration:
 | --- | --- |
 | Account storage | A judge-agnostic `judge_accounts` table; one account per user per judge; a handle is claimable once per judge |
 | Linking | Self-service only, with proof of handle ownership (a compilation error on a given problem) |
-| Sync permissions | Any server member can sync themselves; syncing another member requires the mentor or admin role, the same policy as `canManageACs` |
+| Sync permissions | Any server member can sync themselves, across every class they can access. Syncing another member covers only the target's classes that the invoker manages, as decided by `Authorizer.CanManageClasses`; with no such class, the sync is refused |
 | Judge selection | Optional `judge` option; when omitted, sync every linked judge |
 | Failure handling | Each judge succeeds or fails independently and commits separately |
 | Problem matching | Derived from each problem's URL by the judge's parser; no schema change to `problems` |
@@ -103,7 +103,7 @@ type Judge interface {
 | **Verify** button | The member who started linking | Completes verification and stores the account |
 | `/judge unlink judge:<choice>` | Any linked member | Removes their own account |
 | `/judge whois [user:@member]` | Any server member | Privately shows linked handles, defaulting to the invoker |
-| `/judge sync [judge:<choice>] [user:@member]` | Members for themselves; mentors and admins for others | Syncs ACs from the selected judge, or all linked judges |
+| `/judge sync [judge:<choice>] [user:@member]` | Members for themselves; mentors and admins for others, limited to the classes they manage | Syncs ACs from the selected judge, or all linked judges |
 
 `judge` is a static choice list of registered judge codes. `user` uses Discord's native user picker.
 
@@ -113,7 +113,7 @@ type Judge interface {
 2. **Select judges:** use the requested judge or every linked one. Skip judges that are in cooldown.
 3. **Run judges concurrently:** each judge has its own deadline and its own transaction. A failure doesn't affect the others.
 4. **Show progress:** the private response is updated as each judge finishes.
-5. **Publish:** if at least one judge succeeded, the full report is posted as a public follow-up and the private response is removed. If every judge failed, the private response shows each reason.
+5. **Publish:** if at least one judge succeeded, the full report is published as a public channel message and the private response is removed. If every judge failed, the private response shows each reason.
 
 Discord sets a response's visibility when it is deferred, so a single response can't switch from private to public. That is why progress and the final report are separate messages.
 

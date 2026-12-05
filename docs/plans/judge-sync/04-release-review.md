@@ -42,7 +42,7 @@ Create `workflow/judge_journey_test.go` with one test, `TestWorkflow_JudgeJourne
 | 8 | Student | `/judge sync` | P1 and P2 solved. P1's pending proposal deleted. Public report lists P1 and P2 as new and counts P3 as still unsolved. It contains no verdict details |
 | 9 | Mentor | Approve P1's old proposal card | "Already resolved". Exactly one P1 row |
 | 10 | Mentor | `!undo_ac @student P2` | P2 unsolved |
-| 11 | Mentor | `/judge sync user:@student` after advancing the gate clock | P2 re-recorded. Report lists only P2 |
+| 11 | Mentor | `/judge sync user:@student`, without advancing the gate clock (cooldowns are per invoker) | P2 re-recorded. Report lists only P2 |
 | 12 | Other student | `/judge sync user:@student` | Refused. No judge call |
 | 13 | Student | `/judge unlink codeforces` | Row removed. A later sync says "link first" |
 | 14 | Admin | `!exterminate @student` (confirm 👍) | After relinking in a sub-step, the account row cascades away |
@@ -67,12 +67,12 @@ Prove that nothing outside the feature changed behavior:
 | --- | --- |
 | `docs/COMMANDS.md` | A new "Judge accounts" section with every `/judge` subcommand, who may use it, its options, and examples. Explain verification step by step, cooldowns, that synced ACs need no approval, that undo is overridden by the next sync, and the supported URL forms |
 | `docs/ARCHITECTURE.md` | Add a Judges provider to the layer table and diagram. Update the schema section to 8 tables with `judge_accounts` in the ER diagram. Add a "Judge sync flow" subsection mirroring overview section 7. Update the Confirmation Flow section to note that judge-synced ACs bypass mentor approval |
-| `README.md` | Add a student bullet: "Link your Codeforces account and sync accepted problems automatically with `/judge sync`." |
-| `.env.example`, `README.Docker.md` | Document the optional `CODEFORCES_API_URL` (testing only) |
+| `README.md` | Extend the **Students** bullet: "Link your Codeforces account and sync accepted problems automatically with `/judge sync`." |
+| `.env.example`, `README.Docker.md`, `docs/CONFIGURATION.md` (variable index) | Document the optional `CODEFORCES_API_URL` (testing only) |
 | `docs/adr/0005-judge-account-sync.md` | Set the status to Accepted and implemented. Record any decision changed during stages 1–3 |
 | `docs/plans/judge-sync/00-overview.md` | Mark the stages complete. Link the PRs |
 
-Docs verification: every command name, option name, and limit in `COMMANDS.md` must match the code. Add a unit test in `app/bot/discordcommands` that collects `/judge` subcommand and option names and checks each appears in `docs/COMMANDS.md`. It reads the file relative to the repo root; `schema.sql` is the only other file tests may read, per `.ai/TESTING.md`, so if reviewers object, record this check as a manual one instead.
+Docs verification: every command name, option name, and limit in `COMMANDS.md` must match the code. Names are checked by a test; limits and other values (cooldown, challenge window, handle length) are a **manual check** against the constants, recorded in the PR. Add a unit test in `app/bot/discordcommands` that collects `/judge` subcommand and option names and checks each appears in `docs/COMMANDS.md`. It reads the file relative to the repo root; `schema.sql` is the only other file tests may read, per `.ai/TESTING.md`, so if reviewers object, record this check as a manual one instead.
 
 ## 4. Operational Notes (add to `docs/ARCHITECTURE.md` or a new `docs/JUDGE_SYNC.md`)
 
@@ -101,7 +101,7 @@ Use a test guild, a fresh database copy, and two Discord accounts (one student a
 5. **First sync:** the student runs `/judge sync`. The report numbers match exactly, and `!score` and the web scoreboard update within the exporter's debounce window.
 6. **Second sync:** an immediate second sync hits the cooldown. After 5 minutes, it reports 0 new.
 7. **Pending proposal:** the student proposes the never-attempted problem with `/ac submit`, then gets AC on Codeforces and syncs. The proposal card can no longer be approved, and the problem is solved once.
-8. **Mentor sync:** the mentor syncs the student. The student cannot sync the mentor.
+8. **Mentor sync:** the mentor syncs the student. With a class-specific `mentor_role_id` configured, only classes the mentor manages are synced. The student cannot sync the mentor.
 9. **Failure path:** restart with `CODEFORCES_API_URL=http://127.0.0.1:9`. A sync fails privately and nothing changes.
 10. **Rate limit:** two accounts sync at the same moment. Both succeed, and the logs show spaced requests.
 11. **Rollback rehearsal:** remove the command registration locally, restart, and confirm `/judge` disappears from the guild. Restore it.

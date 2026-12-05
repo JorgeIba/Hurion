@@ -20,7 +20,7 @@ Read before starting:
 - **Controller patterns:**
   - `app/controllers/mentor/ac_proposal_interactions.go` and `ac_interactions.go`: `deferACInteractionResponse`, `editInteractionResponse`, `AllowedMentions`
   - `app/controllers/mentor/problem_draft_cache.go`: `otter` TTL cache with injectable clock
-  - `app/controllers/common/helpers.go`: `GetMemberPrincipal`
+  - `app/controllers/common/helpers.go`: `GetMemberWithRoles`
 - **Wiring:** `app/main.go`, `app/services/services.go`
 - **Test harnesses:** `integration/setup_test.go`, `workflow/setup_test.go`, `workflow/problem_interactions_test.go` (`recordingDiscordInteractionClient`)
 
@@ -90,10 +90,10 @@ The existing `ExterminateUser` deletes the `users` row, so the cascade removes t
 
 ### 3.1 Wiring
 
-Add a `JudgeAccount *JudgeAccountService` field to `Services`. Keep `NewServices(datastore)` working unchanged, so the many existing tests are untouched. Add:
+Add a `JudgeAccount *JudgeAccountService` field to `Services`. Keep `NewServices(datastore, auth)` working unchanged, so the many existing tests are untouched. Add:
 
 ```go
-func NewServicesWithJudges(datastore data.DataStore, judges *JudgeRegistry) *Services
+func NewServicesWithJudges(datastore data.DataStore, auth Authorizer, judges *JudgeRegistry) *Services
 ```
 
 `NewServices` calls this with a nil registry.
@@ -116,7 +116,7 @@ type LinkChallenge struct {
 }
 
 const LinkChallengeTTL = 10 * time.Minute
-const linkVerificationLookback = 20      // submissions fetched by CompleteLink
+const linkVerificationLookback = 200     // submissions fetched by CompleteLink; see below
 const linkClockSkew = 30 * time.Second   // tolerance before IssuedAt
 
 func (s *JudgeAccountService) StartLink(ctx context.Context, user service_model.User, judge service_model.JudgeCode, handle string) (LinkChallenge, error)
@@ -137,7 +137,7 @@ Add `service_model.JudgeAccount` mirroring the data model, with `Judge` typed as
 **`CompleteLink`:**
 1. If `challenge.UserID != user.UserID`, return `InternalError`.
 2. If `Now() - IssuedAt > LinkChallengeTTL`, return `ValidationError` ("expired, start again").
-3. Fetch `Submissions(ctx, handle, linkVerificationLookback)`.
+3. Fetch `Submissions(ctx, handle, linkVerificationLookback)`. The limit must cover the whole challenge window: 200 submissions in 10.5 minutes would mean one every 3 seconds, so one request is enough and no paging is needed.
 4. Succeed only if some submission has `Problem == challenge.Problem.Problem`, `Verdict == VerdictCompilationError`, and `SubmittedAt >= IssuedAt - linkClockSkew`.
 5. If none matches, return `NotFoundInfoError` with an actionable message.
 6. On success, call `SaveJudgeAccount`. A data `RowConflictError` maps to `ConflictError`. This covers the handle being claimed by someone else between start and completion.
@@ -200,7 +200,7 @@ Pure builders for the link instructions (with the button component), the linked 
 ### 4.5 Wiring (`app/main.go`)
 
 - Build `services.NewJudgeRegistry(codeforces.New(codeforces.Options{BaseURL: os.Getenv("CODEFORCES_API_URL")}))`. An empty value uses the default URL.
-- Use `services.NewServicesWithJudges(db, registry)`.
+- Use `services.NewServicesWithJudges(db, authorizer, registry)`.
 - Construct `judge.NewInteractionController` and pass it to `RegisterHandlers`.
 - Add `CODEFORCES_API_URL` (commented, optional) to `.env.example`.
 - Mock and script modes must start without network access. Constructing the client must not make requests.
@@ -242,6 +242,7 @@ Use `mock_data.MockDataStore`, `mock_services.MockJudge`, and a fixed `Now`. Wri
   - the CE is at `IssuedAt - 31s`
   - no submissions
 - **Clock skew:** a CE at `IssuedAt - 29s` succeeds.
+- **Busy submitter:** a matching CE followed by 50 newer submissions succeeds. Assert that `Submissions` is called with `linkVerificationLookback`.
 - **Expired:** `Now = IssuedAt + 10m + 1s` returns `ValidationError` with **no** judge call.
 - **Wrong user:** a challenge for another user returns `InternalError` with no judge call.
 - **Race:** `SaveJudgeAccount` returning `RowConflictError` becomes `ConflictError`.

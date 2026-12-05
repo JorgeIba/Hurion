@@ -20,12 +20,15 @@ Read before starting:
   - `app/data/queries.go`: `AddACBatch` (around line 133), `AcceptPendingConfirmation`, and `notifyDataChanged` in `database.go`
   - `app/services/solution_service.go`: `ExecuteCreationBatch`, which calls `AddACBatch`
 - **Class access:** `app/data/datastore.go` (`GetClassesByAccessRoles`), `pending_confirmations` in `schema.sql`
-- **Permissions:** `app/controllers/mentor/mentor.go` (`canManageACs`: mentor, otherwise admin)
+- **Permissions:** services enforce authorization, not controllers.
+  - `app/services/authorizer.go` and `authorization.go`: `Authorizer.CanManageClasses`, `validateAuthorizationInputs`
+  - `app/authorization/authorizer.go`: admins manage every class; a class's `mentor_role_id` replaces the global mentor role
+  - `SolutionService.UndoAC`: the existing "allowed for yourself, otherwise requires class management" rule
 - **Patterns:** `app/controllers/mentor/ac_proposal_interactions.go`
-  - `Followup` then `DeleteResponse`, the pattern for posting a public message after a private deferral
+  - `Publish` then `DeleteResponse`, the pattern for posting a public message after a private deferral
   - `AllowedMentions`
 - **Callers and fakes of `AddACBatch` that must be updated:**
-  - `app/services/solution_service.go:305`
+  - `app/services/solution_service.go` (`ExecuteCreationBatch`)
   - `app/services/solution_service_test.go`
   - `app/data/queries_test.go` (`TestAddACBatch*`)
   - `integration/batch_execution_test.go` (`failingBatchStore`)
@@ -41,7 +44,7 @@ When this stage is done, `/judge sync [judge] [user]`:
 3. Records exactly the new ACs, deletes stale pending proposals for them, updates `last_synced_at`, and refreshes the scoreboard export through the existing data-change callback.
 4. Shows progress privately, then posts a public report listing exactly the ACs this call inserted. If every judge failed, it shows the errors privately instead.
 
-Only mentors and admins may sync another member.
+Members sync themselves across every class they can access. Mentors and admins may sync another member, but only in the target's classes that they manage.
 
 ## 2. Data Layer
 
@@ -100,7 +103,7 @@ type JudgeSyncResult struct {
     AlreadyRecorded int                // accepted on the judge, but recorded by someone else meanwhile
     StillUnsolved   int // candidates without an accepted submission on the judge
     AlreadySolved   int // problems on this judge already solved in Hurion before the sync
-    OtherProblems   int // accessible problems not hosted on this judge
+    OtherProblems   int // problems in scope not hosted on this judge
     Err             error // nil on success; otherwise a serviceerr type
 }
 ```
@@ -109,22 +112,47 @@ type JudgeSyncResult struct {
 
 ```go
 type JudgeSyncService struct {
-    Datastore data.DataStore
-    Judges    *JudgeRegistry
+    Datastore  data.DataStore
+    Authorizer Authorizer
+    Judges     *JudgeRegistry
 }
+
+// JudgeSyncScope is an authorized sync: the target and the classes it may write to.
+// Its fields are unexported, so only PrepareSync can build a usable one.
+type JudgeSyncScope struct {
+    target  service_model.UserWithRoles
+    classes []service_model.Class
+    limited bool
+}
+
+// Limited reports whether some of the target's classes were left out.
+func (s JudgeSyncScope) Limited() bool
+
+// PrepareSync authorizes actor to sync target and resolves the classes to sync.
+func (s *JudgeSyncService) PrepareSync(actor service_model.Actor, target service_model.UserWithRoles) (JudgeSyncScope, error)
 
 // LinkedJudges returns the target's linked judges in registry order.
 func (s *JudgeSyncService) LinkedJudges(userID string) ([]service_model.JudgeAccount, error)
 
 // SyncJudge never panics and always returns a result; failures are reported in Err.
-func (s *JudgeSyncService) SyncJudge(ctx context.Context, target service_model.Principal, judge service_model.JudgeCode) service_model.JudgeSyncResult
+func (s *JudgeSyncService) SyncJudge(ctx context.Context, scope JudgeSyncScope, judge service_model.JudgeCode) service_model.JudgeSyncResult
 ```
 
 Add the service to `Services` through `NewServicesWithJudges`.
 
-`SyncJudge` algorithm:
-1. **Account:** `GetJudgeAccount(target.UserID, judge)`. If it's missing, set `Err = NotFoundInfoError` ("not linked").
-2. **Accessible classes:** `GetClassesByAccessRoles(target.Roles)`, then `GetProblemSolveStatesByClassIDs`.
+`PrepareSync` algorithm:
+1. Check the inputs with `validateAuthorizationInputs`, and reject an empty target ID.
+2. Load the target's classes with `GetClassesByAccessRoles(target.Roles)`.
+3. **Own sync** (`actor.Kind == ActorUser` and `actor.ID == target.UserID`): keep every class. An empty list is valid.
+4. **Another member:** keep only the classes the actor manages.
+   - Ask `CanManageClasses` about all the classes first. It is all-or-nothing and makes one Discord lookup, so admins and global mentors usually need only this call.
+   - If that is denied and there are several classes, ask about each one separately. Set `limited` if any class is dropped.
+   - If no class remains, return `PermissionDeniedError`. This includes a target with no classes.
+   - If a permission lookup fails, return `InternalError`. Never continue with a partial list.
+
+`SyncJudge` algorithm (a zero-value scope sets `Err = InternalError`):
+1. **Account:** `GetJudgeAccount(scope.target.UserID, judge)`. If it's missing, set `Err = NotFoundInfoError` ("not linked").
+2. **Problems:** `GetProblemSolveStatesByClassIDs` for the classes in the scope.
 3. **Partition** each problem with `Judges.MatchProblem(problem.URL)`:
    - no match, or a match on another judge: `OtherProblems++`
    - match and solved: `AlreadySolved++`
@@ -132,7 +160,7 @@ Add the service to `Services` through `NewServicesWithJudges`.
 4. **No candidates:** call `RecordJudgeSync(user, judge, nil)` to stamp `last_synced_at`, and return. **The judge is not called.**
 5. **Fetch:** `Submissions(ctx, handle, 0)` and group the submissions by `ProblemRef`.
 6. **Classify** each candidate: if it has any `Accepted` submission, it's an AC target; otherwise `StillUnsolved++`. Other verdicts aren't reported.
-7. **Record:** `RecordJudgeSync(user, judge, targets)`. `NewACs` holds the candidates whose pairs were returned. `AlreadyRecorded = len(targets) - len(inserted)`.
+7. **Record:** `RecordJudgeSync(user, judge, targets)`. `NewACs` holds the candidates whose pairs were returned, **sorted by class code, then problem ID** (the datastore returns them in no particular order). `AlreadyRecorded = len(targets) - len(inserted)`.
 8. **Errors:**
 
    | Source | Maps to |
@@ -147,7 +175,7 @@ Business rules stay here; the service knows nothing about Discord, cooldowns, or
 
 ### 3.3 Per-judge synchronization sequence
 
-The following diagram shows the successful execution paths for one judge. Failures return an error result to the controller. Each execution considers the problems in all classes accessible to the target member.
+The following diagram shows the successful execution paths for one judge. Failures return an error result to the controller. Each execution considers only the problems in the classes resolved by `PrepareSync`.
 
 ```mermaid
 sequenceDiagram
@@ -158,12 +186,10 @@ sequenceDiagram
     participant J as Judge Provider
     participant API as External Judge API
 
-    C->>S: SyncJudge(target, judge)
+    C->>S: SyncJudge(scope, judge)
     S->>DB: Get linked judge account
     DB-->>S: Verified handle
-    S->>DB: Get accessible classes from target roles
-    DB-->>S: Accessible classes
-    S->>DB: Get problems and solve states for those classes
+    S->>DB: Get problems and solve states for the classes in scope
     DB-->>S: Problems with solve states
 
     loop Each problem
@@ -210,7 +236,7 @@ sync  judge:<string choice, optional>  user:<USER, optional>
 
 ### 4.2 Controller (`app/controllers/judge/sync.go`)
 
-Add `validator providers.DiscordValidator` and `fetcher providers.DiscordFetcher` to `InteractionController` and update its constructor and wiring. Add `syncGate`, an `otter` cache keyed by `{guildID, targetUserID, judge}` with an injectable clock. Its values are either `inFlight` or `cooldownUntil`.
+Add `fetcher providers.DiscordFetcher` to `InteractionController` and update its constructor and wiring. Add `syncGate`, an `otter` cache keyed by `{guildID, invokerID, targetUserID, judge}` with an injectable clock. The invoker is part of the key because two people can have different scopes for the same target: a mentor's partial sync must not block the student's full one. Its values are either `inFlight` or `cooldownUntil`.
 
 Constants:
 - `judgeSyncTimeout = 20 * time.Second` per judge
@@ -220,8 +246,8 @@ Constants:
 `HandleSyncInteraction`:
 1. **Member:** require an identified member. Parse the options (judge code, optional target user ID).
 2. **Defer privately:** `DeferredChannelMessageWithSource` with the ephemeral flag. If this fails, stop.
-3. **Authorize:** if the target differs from the invoker, require mentor or admin (same logic as `canManageACs`). Otherwise edit the response: "Only mentors can sync another member."
-4. **Target principal:** `common.GetMemberPrincipal(fetcher, guildID, targetID)`, which gives the target's **current** roles.
+3. **Target:** `common.GetMemberWithRoles(fetcher, guildID, targetID)`, which gives the target's roles.
+4. **Authorize:** `PrepareSync(services.UserActor(invokerID), target)`. On `PermissionDeniedError`, edit the response: "You can only sync another member in classes you manage as a mentor or admin." The controller makes no permission decisions of its own.
 5. **Select judges:** `LinkedJudges(target)`.
    - None: private message suggesting `/judge link`.
    - A judge was requested but isn't linked: private message naming the judge. **No judge call.**
@@ -234,7 +260,7 @@ Constants:
    - on success, replace `inFlight` with `cooldownUntil = now + judgeSyncCooldown`
    - on failure, invalidate the gate, so the user can retry immediately
 10. **Final message:**
-    - **At least one success:** post the full report as a **public** `Followup` (no ephemeral flag, `AllowedMentions` parse empty, so the target's mention renders without pinging). Then `DeleteResponse`. If the delete fails, edit the private response to "Report posted below."
+    - **At least one success:** post the full report with `Publish`, as a **public** channel message (`AllowedMentions` parse empty, so the target's mention renders without pinging). Then `DeleteResponse`. If the delete fails, edit the private response to "Report posted below." If `Publish` fails, the ACs are already committed: put the report in the private response and say that the public message could not be confirmed.
     - **Everything failed:** edit the private response with every failure reason.
 
 The handler must not return before every goroutine has finished, and it must recover panics inside the goroutines (report them as failures).
@@ -253,9 +279,10 @@ sequenceDiagram
 
     User->>C: /judge sync [judge] [user]
     C-->>User: Defer an ephemeral response
-    C->>C: Authorize syncing the target member
     C->>D: Resolve target member and roles
-    D-->>C: Target principal
+    D-->>C: Target with roles
+    C->>S: PrepareSync(actor, target)
+    S-->>C: Authorized scope, or permission denied
     C->>S: LinkedJudges(target)
     S-->>C: Linked accounts
     C->>C: Apply optional judge filter
@@ -285,7 +312,7 @@ sequenceDiagram
         end
 
         alt At least one judge succeeded
-            C->>D: Create public follow-up with full report
+            C->>D: Publish channel message with full report
             D-->>C: Report posted
             C->>D: Delete ephemeral progress response
         else All judges failed
@@ -297,13 +324,14 @@ sequenceDiagram
 ### 4.3 Presentation (`app/presentation/discord/judge_sync.go`)
 
 - `BuildJudgeSyncProgress(targetName string, results []JudgeSyncView) *discordgo.WebhookEdit`
-- `BuildJudgeSyncReport(target service_model.User, results []JudgeSyncView) *discordgo.WebhookParams`
+- `BuildJudgeSyncReport(target service_model.User, limited bool, results []JudgeSyncView) *discordgo.MessageSend`
 - `BuildJudgeSyncFailure(results []JudgeSyncView) *discordgo.WebhookEdit`
 
 `JudgeSyncView` wraps a result, or a skipped or pending state, for presentation.
 
 The report is one embed with one field per judge:
 - **Title:** `🔄 Judge sync for <display name>`.
+- **Footer, only when the scope is limited:** `Only classes managed by the requester were checked.`
 - **Successful judge:** `✅ Codeforces (Handle) — N new ACs`, then the new ACs grouped by class (`class_code · [#ID Name](url)`), then `Still unsolved: N · Already solved: N`.
 - **Failed judge:** `⚠️ … — not synced: <reason>` with `Retry with /judge sync judge:<code>`.
 - **Skipped judge:** `⏳ … — synced recently; try again in M min`.
@@ -337,6 +365,14 @@ Table-driven, with an `assertFunc` per case:
   - a group URL → counted as an other problem
 
   Assert every field of the result and the exact `RecordJudgeSync` arguments.
+- **`PrepareSync`** (mock `Authorizer`):
+  - own sync keeps every class, with no authorizer call
+  - another member, all classes managed → one authorizer call, not limited
+  - another member, some classes managed → only those classes, limited
+  - no managed class, or a target with no classes → `PermissionDeniedError`
+  - authorizer error on any call → `InternalError`
+- **Zero-value scope:** `SyncJudge` returns `InternalError`, with no judge call and no write.
+- **Order:** `RecordJudgeSync` returns pairs in shuffled order; `NewACs` is still sorted by class code, then problem ID.
 - **Inaccessible classes:** a problem in a class the target can't access is never a candidate. Its AC on the judge is ignored.
 - **Race:** `RecordJudgeSync` returns fewer pairs than its targets, so `AlreadyRecorded` equals the difference and `NewACs` excludes them.
 - **No candidates:** the judge's `Submissions` is **not** called (gomock strict), and `RecordJudgeSync` is called with nil targets.
@@ -362,12 +398,14 @@ Table-driven, with an `assertFunc` per case:
   - a second claim during `inFlight` reports skipped
   - success sets the cooldown, which blocks for 5 minutes and frees at 5m+1s
   - failure frees the gate immediately
-  - keys for different judges, targets, and guilds are independent
+  - keys for different judges, invokers, targets, and guilds are independent
 
 ### 5.4 Workflow tests (`workflow/judge_sync_test.go`)
 
 Extend the workflow harness:
 - Make `recordingDiscordInteractionClient` goroutine-safe: add a mutex around its slices, and keep its API.
+- Make its `ChannelMessageSendComplex` record the message. It currently panics, and `Publish` calls it. Its `InteractionResponseEdit` also dereferences `Content`, so make that safe for embed-only edits.
+- For class-specific mentor roles, follow `setupScopedMentorWorkflow` in `workflow/class_mentor_permissions_test.go`.
 - Use two fake judges: `fakeJudge` from stage 2 registered as `codeforces`, and a second fake with code `atcoder`. Add `JudgeAtCoder` to `KnownJudgeCodes` **only inside the test**, through the registry; the command's choice list isn't used by the fake path.
 
   If adding a second code proves invasive, use one fake judge plus a second registry entry with a test-only code. The **behavior under test is isolation**, not AtCoder.
@@ -375,21 +413,22 @@ Extend the workflow harness:
 
 | Test | Steps and assertions |
 | --- | --- |
-| `TestWorkflow_JudgeSync_RecordsNewACsAndPostsPublicReport` | 1. Seed a class, access role, and problems with CF URLs. Link through the stage 2 flow (not by seeding), and give the fake judge ACs on two problems.<br>2. Run `/judge sync`.<br>3. **Intermediate:** the first response is a private deferral.<br>4. **Final:** both ACs are in `solved_problems`, and `last_synced_at` is set. One public follow-up lists exactly those two problems. The private response was deleted. |
+| `TestWorkflow_JudgeSync_RecordsNewACsAndPostsPublicReport` | 1. Seed a class, access role, and problems with CF URLs. Link through the stage 2 flow (not by seeding), and give the fake judge ACs on two problems.<br>2. Run `/judge sync`.<br>3. **Intermediate:** the first response is a private deferral.<br>4. **Final:** both ACs are in `solved_problems`, and `last_synced_at` is set. One public message lists exactly those two problems. The private response was deleted. |
 | `…_SecondSyncReportsNothingNew` | Advance the gate clock past the cooldown. Sync again: zero new ACs, and the report says so. No duplicate rows. |
 | `…_CooldownSkipsRecentlySyncedJudge` | An immediate second sync gets a private "try again in 5 min" reply and makes **no** judge call (fake judge call counter unchanged). |
 | `…_ClearsPendingProposalForSyncedProblem` | The student first proposes problem P via `/ac submit` (or `!ac`). Sync records P. The pending row is gone. A mentor pressing Approve on the old card gets the "already resolved" message, and only one `solved_problems` row exists. |
 | `…_OneJudgeFailsOthersCommit` | Two linked judges. Judge B blocks past its deadline. Judge A's ACs are committed. The report shows A's ACs and a B failure with the retry hint. A is in cooldown, B is not: an immediate `judge:<B>` sync calls B again. B's `last_synced_at` is unchanged. |
-| `…_AllJudgesFailIsPrivate` | Every judge fails. No public follow-up. The private response lists each reason. No database changes. |
+| `…_AllJudgesFailIsPrivate` | Every judge fails. No public message. The private response lists each reason. No database changes. |
 | `…_JudgeFilterQueriesOnlySelectedJudge` | Two linked judges, `/judge sync judge:codeforces`: only that fake's call counter increments. |
 | `…_RequestedJudgeNotLinked` | A private message, no judge calls. |
 | `…_NoLinkedJudges` | A private message suggesting `/judge link`. |
 | `…_OnlyMentorsSyncOthers` | A student syncing another member is refused, with no judge call. A mentor syncing the student succeeds and the ACs belong to the **student**. An admin without the mentor role also succeeds. |
+| `…_MentorSyncsOnlyManagedClasses` | The student can access classes A and B and has ACs in both. A mentor of A only syncs the student: only A's AC is recorded, B's pending proposal is untouched, and the report has the limited-scope footer. The student then syncs immediately: B's AC is recorded, because the mentor's cooldown doesn't block them. |
 | `…_OnlyAccessibleClassesAreSynced` | The student has class A's role but not class B's, and has ACs on problems in both. Only class A's problem is recorded. |
-| `…_ReportDoesNotPing` | The public follow-up has `AllowedMentions` with empty `Parse`. |
+| `…_ReportDoesNotPing` | The public message has `AllowedMentions` with empty `Parse`. |
 | `…_ScoreboardExportTriggered` | Following `hook_test.go`: a registered data-change callback fires after a sync that records ACs. |
 
-Run the whole suite under `-race`. Concurrency is part of this stage, so a race is a failure.
+`make test` runs the whole suite under `-race` (the Makefile's default `TEST_FLAGS`); don't override it. Concurrency is part of this stage, so a race is a failure. The focused command in section 5.6 only repeats this stage's tests.
 
 ### 5.5 Manual verification in a test guild (record results in the PR)
 
@@ -401,7 +440,7 @@ Prerequisite: your Codeforces account is linked (stage 2), and you have the stud
 2. **First sync:** `/judge sync`. You see a private "syncing…" message, then a public report with 2 new ACs and 1 still unsolved. Check `!score` and the web scoreboard.
 3. **Cooldown:** `/judge sync` again immediately gives a private cooldown message.
 4. **Undo:** a mentor runs `!undo_ac` for one of the problems. After the cooldown (or a restart, since cooldowns are in memory), sync re-records it.
-5. **Permissions:** from a non-mentor account, `/judge sync user:@you` is refused. From a mentor account it works.
+5. **Permissions:** from a non-mentor account, `/judge sync user:@you` is refused. From a mentor account it works, and only classes that mentor manages are synced.
 6. **Failure path:** start the bot with `CODEFORCES_API_URL=http://127.0.0.1:9` (nothing listening), then sync. You get a private failure message, the database is unchanged, and an immediate retry isn't blocked by a cooldown.
 7. **Rate limit:** two members sync at the same moment. Both succeed, and the logs show the requests spaced at least 2.1 seconds apart.
 

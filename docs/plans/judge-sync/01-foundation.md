@@ -198,11 +198,12 @@ Rules:
 type Options struct {
     BaseURL     string        // default "https://codeforces.com/api"
     HTTPClient  *http.Client  // default &http.Client{Timeout: 15 * time.Second}
-    Limiter     *judges.Limiter // default NewLimiter(2100*time.Millisecond, time.Now, ctxSleep)
+    Limiter     *judges.Limiter // default: the package's shared limiter (see below)
 }
 func New(opts Options) *Client  // implements services.Judge
 ```
 
+- **Shared limiter:** the rate limit applies to the whole process, so every client created without `Options.Limiter` uses one package-level limiter, `NewLimiter(2100*time.Millisecond, time.Now, ctxSleep)`. `New` never creates its own. Tests inject a limiter.
 - `Code()` returns `codeforces`. `DisplayName()` returns `Codeforces`.
 - `VerificationProblem()` returns `4/A` "Watermelon" with the URL `https://codeforces.com/problemset/problem/4/A`.
 - **Handle validation:** validate locally before any request. A valid handle matches `^[A-Za-z0-9_.-]{3,24}$`; anything else returns `InvalidHandleError` and sends nothing. This also blocks `;`, which would inject extra handles into `user.info`.
@@ -224,7 +225,7 @@ func New(opts Options) *Client  // implements services.Judge
 - **Each request:**
   - Call `Limiter.Wait(ctx)`, then build the URL with `url.Values` (never by string concatenation).
   - Send `User-Agent: Hurion (+https://github.com/JorgeIba/Hurion)`.
-  - Read the body through `io.LimitReader` capped at 64 MiB.
+  - Cap the body at 64 MiB. Read up to one byte past the cap through `io.LimitReader`; if that extra byte arrives, return `UnavailableError` instead of decoding a truncated body.
   - Decode the envelope **regardless of HTTP status**: Codeforces returns `400` with a `FAILED` JSON body for bad handles. A body that isn't JSON, or a 5xx without a JSON envelope, returns `UnavailableError`.
 - **Retry:** if the comment contains `Call limit exceeded`, retry **once**. The retry goes through `Limiter.Wait` again. A second limit failure returns `RateLimitedError`.
 - **No credentials:** no API key and no authentication parameters.
@@ -296,7 +297,8 @@ Each case uses an `httptest.Server` that records the requests it receives and re
 | `Call limit exceeded` then OK | Success. Exactly 2 requests. Limiter waited twice |
 | `Call limit exceeded` twice | `RateLimitedError`. Exactly 2 requests |
 | HTTP 502 with HTML body | `UnavailableError` |
-| Body larger than the cap (set a small cap in the test through an unexported option, or test the limit helper directly) | Error, no panic |
+| Body larger than the cap (set a small cap in the test through an unexported option, or test the limit helper directly) | `UnavailableError`, including when the bytes before the cap are valid JSON. A body exactly at the cap decodes |
+| Two clients created without `Options.Limiter` | Both hold the same limiter (internal test; no requests) |
 | Server sleeps past the client timeout or context deadline | `UnavailableError`, and `errors.Is(err, context.DeadlineExceeded)` holds when the context expired |
 | Implements the port | `var _ services.Judge = (*codeforces.Client)(nil)` compiles |
 | Keys agree | For every successful URL-table case, the key produced from a submission with the same contest/index equals the parser's key |
