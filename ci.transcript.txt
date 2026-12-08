@@ -2,9 +2,9 @@
 @cmd $ go test -count=1 ./scenarios/...
 --- FAIL: TestScenarios (0.01s)
 --- FAIL: TestScenarios/ac_review.jsonl (0.00s)
-FAILED ac_review.jsonl:38
+FAILED ac_review.jsonl:39
 --- FAIL: TestScenarios/full_workflow.jsonl (0.00s)
 FAILED full_workflow.jsonl:59
 FAIL
-FAIL	github.com/JorgeIba/Hurion/scenarios	0.012s
+FAIL	github.com/JorgeIba/Hurion/scenarios	0.020s
 FAIL

@@ -3,13 +3,12 @@
 @fail -  pending, err := service.Datastore.AcceptPendingConfirmation(referenceID)
 @pass +  pending, err := service.Datastore.RemovePendingConfirmation(referenceID)
 @cmd $ make scenario-docker SCRIPT=scenarios/ac_review.jsonl
-@dim   … lines 7–33: 21 steps (setup, 3 problems, first proposal) OK …
-[line 36] reaction ✅ by mentor_pedro on luis_p1 (mock_msg_4)
-[line 37] expect kind=reaction target=luis_p1(mock_msg_4) reactions=[🎈] removed=[✅ ❌] PASS
-[line 38] check solved user=student_luis problem=1 FAIL
-FAILED scenarios/ac_review.jsonl:38
+@dim   … lines 7–34: 21 steps (setup, 3 problems, first proposal) OK …
+[line 37] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"} -> mock_msg_4
+[line 38] {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["🎈"], "removed": ["✅", "❌"]} -> mock_msg_4 PASS
+[line 39] {"type": "check", "solved": {"user": "student_luis", "problem": 1}} FAIL
+FAILED scenarios/ac_review.jsonl:39
   step:     {"type": "check", "solved": {"user": "student_luis", "problem": 1}}
-  expected: solved user=student_luis problem=1
   actual:   user student_luis solved problem 1: false
   events:
     {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["🎈"],"removed":["✅","❌"]}
@@ -18,11 +17,11 @@ EXIT 1
 @note # 2. Fix the bug and run the same scenario again
 @cmd $ git checkout app/services/solution_service.go
 @cmd $ make scenario-docker SCRIPT=scenarios/ac_review.jsonl
-@dim   … lines 7–33: 21 steps (setup, 3 problems, first proposal) OK …
-[line 36] reaction ✅ by mentor_pedro on luis_p1 (mock_msg_4)
-[line 37] expect kind=reaction target=luis_p1(mock_msg_4) reactions=[🎈] removed=[✅ ❌] PASS
-[line 38] check solved user=student_luis problem=1 PASS
-[line 39] check no_pending_proposal target=luis_p1(mock_msg_4) PASS
-@dim   … lines 42–65: 17 steps OK …
+@dim   … lines 7–34: 21 steps (setup, 3 problems, first proposal) OK …
+[line 37] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"} -> mock_msg_4
+[line 38] {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["🎈"], "removed": ["✅", "❌"]} -> mock_msg_4 PASS
+[line 39] {"type": "check", "solved": {"user": "student_luis", "problem": 1}} PASS
+[line 40] {"type": "check", "no_pending_proposal": {"target": "luis_p1"}} -> mock_msg_4 PASS
+@dim   … lines 43–66: 17 steps OK …
 PASS scenarios/ac_review.jsonl (42 steps)
 EXIT 0

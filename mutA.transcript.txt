@@ -3,13 +3,12 @@
 @fail -      return service_model.PendingConfirmation{}, err
 @fail -  }
 @cmd $ hurion --mock-discord --seed --config scenarios/config.yaml --script scenarios/ac_review.jsonl
-@dim   … lines 7–27 OK …
+@dim   … lines 7–28 OK …
 @note # 2. Another student cannot approve it: no output, still pending
-[line 30] reaction ✅ by student_maria on luis_p1 (mock_msg_4)
-[line 31] expect none FAIL
-FAILED scenarios/ac_review.jsonl:31
+[line 31] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "student_maria"} -> mock_msg_4
+[line 32] {"type": "expect", "none": true} FAIL
+FAILED scenarios/ac_review.jsonl:32
   step:     {"type": "expect", "none": true}
-  expected: none
   actual:   1 matching event(s)
   events:
     {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["🎈"],"removed":["✅","❌"]}
