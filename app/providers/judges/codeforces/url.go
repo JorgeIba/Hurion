@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	problemIndexPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9]{0,3}$`)
+	problemIndexPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,4}$`)
 	problemHosts        = map[string]bool{
 		"codeforces.com": true, "www.codeforces.com": true,
 		"m1.codeforces.com": true, "m2.codeforces.com": true, "m3.codeforces.com": true,
