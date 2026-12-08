@@ -23,7 +23,8 @@
 # 1. A proposal puts the bot's review reactions on the student's own message and stays pending
 {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p1"}
 {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["✅", "❌"]}
-{"type": "check", "pending_proposal": {"target": "luis_p1", "user": "student_luis", "problem": 1}}
+# A raw message ID also works as a target. Prefer "ref": inserting a command earlier shifts raw IDs.
+{"type": "check", "pending_proposal": {"target": "mock_msg_4", "user": "student_luis", "problem": 1}}
 {"type": "check", "not_solved": {"user": "student_luis", "problem": 1}}
 
 # 2. Another student cannot approve it: no output, still pending
@@ -63,6 +64,3 @@
 {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_again"}
 {"type": "expect", "kind": "message", "contains": "has already solved problem `1`"}
 {"type": "check", "no_pending_proposal": {"target": "luis_again"}}
-
-# 8. A raw message ID also works as a target. Prefer "ref": inserting a command earlier shifts raw IDs.
-{"type": "check", "no_pending_proposal": {"target": "mock_msg_4"}}
