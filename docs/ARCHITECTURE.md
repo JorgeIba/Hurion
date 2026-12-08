@@ -18,7 +18,7 @@ The bot follows a layered architecture with clear separation of concerns:
 | **Presentation** | Build Discord messages and components, score images, and Excel/JSON exports from application results, without performing database operations or sending responses. | `presentation/` |
 | **Dispatcher and Interaction Responder** | Deliver channel messages and reactions, and acknowledge, create, edit, or delete interaction responses through the Discord client. | `dispatcher/` |
 | **Logger** | Structured logging via `logrus`. | `logger/` |
-| **Custom Errors** | Typed errors per layer: `dataerr`, `serviceerr`, `discorderr`, `controllerserr`, `presentationerr`. | `customerr/` |
+| **Custom Errors** | Typed errors per layer: `dataerr`, `serviceerr`, `discorderr`, `judgeerr`, `controllerserr`, `presentationerr`. | `customerr/` |
 
 ---
 
