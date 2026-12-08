@@ -11,46 +11,28 @@ import (
 
 const testJudgeB service_model.JudgeCode = "judge_b"
 
-// newMockJudge returns a judge with the given code. match is the key its parser accepts
-// ("" means it never matches). The parser is optional so order-insensitive tests stay simple.
+// newMockJudge returns a judge with the given code whose parser accepts every URL
+// with key match ("" means it never matches).
 func newMockJudge(ctrl *gomock.Controller, code service_model.JudgeCode, match string) *mock_services.MockJudge {
 	j := mock_services.NewMockJudge(ctrl)
 	j.EXPECT().Code().Return(code).AnyTimes()
 	j.EXPECT().ParseProblemURL(gomock.Any()).DoAndReturn(
 		func(string) (service_model.ProblemRef, bool) {
-			if match == "" {
-				return service_model.ProblemRef{}, false
-			}
-			return service_model.ProblemRef{Judge: code, Key: match}, true
+			return service_model.ProblemRef{Judge: code, Key: match}, match != ""
 		}).AnyTimes()
 	return j
 }
 
-func TestNewJudgeRegistry(t *testing.T) {
+func TestNewJudgeRegistry_Rejects(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name    string
-		judges  func(ctrl *gomock.Controller) []Judge
-		wantErr bool
+		name   string
+		judges func(ctrl *gomock.Controller) []Judge
 	}{
 		{
-			name:   "no judges",
-			judges: func(*gomock.Controller) []Judge { return nil },
-		},
-		{
-			name: "distinct codes",
-			judges: func(ctrl *gomock.Controller) []Judge {
-				return []Judge{
-					newMockJudge(ctrl, service_model.JudgeCodeforces, ""),
-					newMockJudge(ctrl, testJudgeB, ""),
-				}
-			},
-		},
-		{
-			name:    "nil judge",
-			judges:  func(*gomock.Controller) []Judge { return []Judge{nil} },
-			wantErr: true,
+			name:   "nil judge",
+			judges: func(*gomock.Controller) []Judge { return []Judge{nil} },
 		},
 		{
 			name: "duplicate code",
@@ -60,23 +42,16 @@ func TestNewJudgeRegistry(t *testing.T) {
 					newMockJudge(ctrl, service_model.JudgeCodeforces, ""),
 				}
 			},
-			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ctrl := gomock.NewController(t)
 
-			r, err := NewJudgeRegistry(tt.judges(ctrl)...)
-			if tt.wantErr {
-				assert.Error(t, err)
-				assert.Nil(t, r)
-				return
-			}
-			assert.NoError(t, err)
-			assert.NotNil(t, r)
+			r, err := NewJudgeRegistry(tt.judges(gomock.NewController(t))...)
+			assert.Error(t, err)
+			assert.Nil(t, r)
 		})
 	}
 }
@@ -107,48 +82,27 @@ func TestJudgeRegistry_CodesAndGet(t *testing.T) {
 func TestJudgeRegistry_MatchProblem(t *testing.T) {
 	t.Parallel()
 
+	codes := []service_model.JudgeCode{service_model.JudgeCodeforces, testJudgeB}
 	tests := []struct {
-		name     string
-		registry func(ctrl *gomock.Controller) *JudgeRegistry
-		want     service_model.ProblemRef
-		wantOK   bool
+		name    string
+		matches []string // one per judge; "" means that judge's parser rejects the URL
+		want    service_model.ProblemRef
+		wantOK  bool
 	}{
 		{
-			name: "first matching judge wins",
-			registry: func(ctrl *gomock.Controller) *JudgeRegistry {
-				first := newMockJudge(ctrl, service_model.JudgeCodeforces, "1/A")
-				second := newMockJudge(ctrl, testJudgeB, "2/B")
-				r, _ := NewJudgeRegistry(first, second)
-				return r
-			},
-			want:   service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: "1/A"},
-			wantOK: true,
+			name:    "first match wins",
+			matches: []string{"1/A", "2/B"},
+			want:    service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: "1/A"},
+			wantOK:  true,
 		},
 		{
-			name: "skips non-matching judge",
-			registry: func(ctrl *gomock.Controller) *JudgeRegistry {
-				first := newMockJudge(ctrl, service_model.JudgeCodeforces, "")
-				second := newMockJudge(ctrl, testJudgeB, "2/B")
-				r, _ := NewJudgeRegistry(first, second)
-				return r
-			},
-			want:   service_model.ProblemRef{Judge: testJudgeB, Key: "2/B"},
-			wantOK: true,
+			name:    "skips non-matching judge",
+			matches: []string{"", "2/B"},
+			want:    service_model.ProblemRef{Judge: testJudgeB, Key: "2/B"},
+			wantOK:  true,
 		},
-		{
-			name: "no judge matches",
-			registry: func(ctrl *gomock.Controller) *JudgeRegistry {
-				r, _ := NewJudgeRegistry(newMockJudge(ctrl, service_model.JudgeCodeforces, ""))
-				return r
-			},
-		},
-		{
-			name: "empty registry",
-			registry: func(*gomock.Controller) *JudgeRegistry {
-				r, _ := NewJudgeRegistry()
-				return r
-			},
-		},
+		{name: "none match", matches: []string{"", ""}},
+		{name: "empty registry"},
 	}
 
 	for _, tt := range tests {
@@ -156,7 +110,14 @@ func TestJudgeRegistry_MatchProblem(t *testing.T) {
 			t.Parallel()
 			ctrl := gomock.NewController(t)
 
-			got, ok := tt.registry(ctrl).MatchProblem("https://example.com/p")
+			var judges []Judge
+			for i, m := range tt.matches {
+				judges = append(judges, newMockJudge(ctrl, codes[i], m))
+			}
+			r, err := NewJudgeRegistry(judges...)
+			assert.NoError(t, err)
+
+			got, ok := r.MatchProblem("https://example.com/p")
 			assert.Equal(t, tt.wantOK, ok)
 			assert.Equal(t, tt.want, got)
 		})

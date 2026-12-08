@@ -67,18 +67,7 @@ CREATE TABLE IF NOT EXISTS judge_accounts (
 
 ### Judge port and registry
 
-Services depend on a `Judge` interface in `app/services`; implementations live under `app/providers/judges/`.
-
-```go
-type Judge interface {
-    Code() service_model.JudgeCode
-    DisplayName() string
-    ParseProblemURL(rawURL string) (service_model.ProblemRef, bool)
-    VerificationProblem() service_model.VerificationProblem
-    LookupHandle(ctx context.Context, handle string) (string, error)
-    Submissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error)
-}
-```
+Services depend on a `Judge` interface, defined in `app/services/judges.go`; implementations live under `app/providers/judges/`.
 
 A `JudgeRegistry` holds the registered judges in registration order and maps a problem URL to at most one judge. Verdicts are normalized (`Accepted`, `CompilationError`, `WrongAnswer`, and so on), so services never see judge-specific values.
 
@@ -88,7 +77,7 @@ Problem matching is derived from problem URLs. Each judge's parser turns a store
 
 Sync reads the user's whole history with one `user.status?handle=<h>` call and filters it locally against the URLs of the candidate problems. A submission with `verdict == "OK"` is an AC; practice, virtual, and contest submissions all count. `user.info` resolves a handle and returns its canonical casing.
 
-The handle is validated locally (`^[A-Za-z0-9_.-]{3,24}$`) before any request. `user.info` takes a semicolon-separated list, so an unchecked handle could inject extra handles.
+Handles are validated locally before any request. `user.info` takes a `;`-separated list, so an unchecked handle could inject extra handles.
 
 ### Rate limit
 

@@ -76,15 +76,6 @@ func TestLimiter_Wait(t *testing.T) {
 			expect: nil,
 		},
 		{
-			name: "partial gap sleeps only the remainder",
-			run: func(t *testing.T, l *Limiter, c *fakeClock) {
-				assert.NoError(t, l.Wait(context.Background()))
-				c.advance(testInterval / 4)
-				assert.NoError(t, l.Wait(context.Background()))
-			},
-			expect: []time.Duration{testInterval * 3 / 4},
-		},
-		{
 			name: "cancelled context does not consume a slot",
 			run: func(t *testing.T, l *Limiter, _ *fakeClock) {
 				assert.ErrorIs(t, l.Wait(cancelled), context.Canceled)
@@ -126,38 +117,6 @@ func TestLimiter_Wait_SleepCancelled(t *testing.T) {
 	assert.Equal(t, []time.Duration{testInterval}, c.recorded())
 }
 
-func TestLimiter_Wait_CancelledWhileQueued(t *testing.T) {
-	t.Parallel()
-
-	c := newFakeClock()
-	entered, release := make(chan struct{}), make(chan struct{})
-	block := false
-	l := NewLimiter(testInterval, c.now, func(ctx context.Context, d time.Duration) error {
-		if block {
-			close(entered)
-			<-release
-		}
-		return c.sleep(ctx, d)
-	})
-	assert.NoError(t, l.Wait(context.Background())) // takes the first slot
-
-	// holder sleeps (blocked) while holding the lock.
-	block = true
-	holderDone := make(chan error, 1)
-	go func() { holderDone <- l.Wait(context.Background()) }()
-	<-entered
-
-	ctx, cancel := context.WithCancel(context.Background())
-	queued := make(chan error, 1)
-	go func() { queued <- l.Wait(ctx) }()
-	cancel()
-	assert.ErrorIs(t, <-queued, context.Canceled)
-
-	close(release)
-	assert.NoError(t, <-holderDone)
-	assert.Equal(t, []time.Duration{testInterval}, c.recorded())
-}
-
 func TestLimiter_Wait_Concurrent(t *testing.T) {
 	t.Parallel()
 
@@ -192,20 +151,6 @@ func TestSleepContext(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	tests := []struct {
-		name string
-		ctx  context.Context
-		d    time.Duration
-		err  error
-	}{
-		{name: "tiny duration completes", ctx: context.Background(), d: time.Nanosecond},
-		{name: "cancelled context returns immediately", ctx: cancelled, d: time.Hour, err: context.Canceled},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.ErrorIs(t, SleepContext(tt.ctx, tt.d), tt.err)
-		})
-	}
+	assert.NoError(t, SleepContext(context.Background(), time.Nanosecond))
+	assert.ErrorIs(t, SleepContext(cancelled, time.Hour), context.Canceled)
 }

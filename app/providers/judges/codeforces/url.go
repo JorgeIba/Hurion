@@ -12,7 +12,6 @@ import (
 
 var (
 	problemIndexPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,3}$`)
-	contestIDPattern    = regexp.MustCompile(`^[1-9][0-9]*$`)
 	problemHosts        = map[string]bool{
 		"codeforces.com": true, "www.codeforces.com": true,
 		"m1.codeforces.com": true, "m2.codeforces.com": true, "m3.codeforces.com": true,
@@ -41,7 +40,7 @@ func ParseProblemURL(rawURL string) (service_model.ProblemRef, bool) {
 		return service_model.ProblemRef{}, false
 	}
 	id, err := strconv.Atoi(contest)
-	if err != nil || !contestIDPattern.MatchString(contest) || !problemIndexPattern.MatchString(index) {
+	if err != nil || id <= 0 || strconv.Itoa(id) != contest || !problemIndexPattern.MatchString(index) {
 		return service_model.ProblemRef{}, false
 	}
 	return service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: problemKey(id, index)}, true

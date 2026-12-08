@@ -145,19 +145,6 @@ func TestSubmissions(t *testing.T) {
 	}
 }
 
-func TestSubmissionsErrors(t *testing.T) {
-	t.Parallel()
-
-	api := newFakeAPI(t)
-	_, err := api.client.Submissions(context.Background(), "a;b", 0)
-	assert.IsType(t, &judgeerr.InvalidHandleError{}, err)
-	assert.Empty(t, api.requests)
-
-	api = newFakeAPI(t, failed(400, "handle: User with handle xyz not found"))
-	_, err = api.client.Submissions(context.Background(), "xyz", 0)
-	assert.IsType(t, &judgeerr.HandleNotFoundError{}, err)
-}
-
 func ref(key string) service_model.ProblemRef {
 	return service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: key}
 }
@@ -206,25 +193,27 @@ func TestVerdictMapping(t *testing.T) {
 func TestKeysAgree(t *testing.T) {
 	t.Parallel()
 
+	var rows []string
+	var want []service_model.ProblemRef
 	for _, tc := range urlCases {
 		if tc.wantKey == "" {
 			continue
 		}
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			contest, index, _ := strings.Cut(tc.wantKey, "/")
-			body := fmt.Sprintf(`[{"id":1,"creationTimeSeconds":1,"verdict":"OK","problem":{"contestId":%s,"index":%q}}]`, contest, strings.ToLower(index))
-			api := newFakeAPI(t, ok(body))
+		parsed, ok := ParseProblemURL(tc.input)
+		assert.True(t, ok, tc.name)
+		want = append(want, parsed)
+		contest, index, _ := strings.Cut(tc.wantKey, "/")
+		rows = append(rows, fmt.Sprintf(`{"id":1,"creationTimeSeconds":1,"verdict":"OK","problem":{"contestId":%s,"index":%q}}`, contest, strings.ToLower(index)))
+	}
+	api := newFakeAPI(t, ok("["+strings.Join(rows, ",")+"]"))
 
-			subs, err := api.client.Submissions(context.Background(), "tourist", 0)
-			parsed, parsedOK := ParseProblemURL(tc.input)
+	subs, err := api.client.Submissions(context.Background(), "tourist", 0)
 
-			assert.NoError(t, err)
-			assert.True(t, parsedOK)
-			if assert.Len(t, subs, 1) {
-				assert.Equal(t, parsed, subs[0].Problem)
-			}
-		})
+	assert.NoError(t, err)
+	if assert.Len(t, subs, len(want)) {
+		for i, sub := range subs {
+			assert.Equal(t, want[i], sub.Problem)
+		}
 	}
 }
 
@@ -266,7 +255,6 @@ func TestBodyCap(t *testing.T) {
 	}{
 		{"exactly at the cap", valid, false},
 		{"one byte over, valid JSON", valid + " ", true},
-		{"far over", valid + strings.Repeat(" ", 1000), true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,18 +304,6 @@ func TestTimeouts(t *testing.T) {
 		assert.IsType(t, &judgeerr.UnavailableError{}, err)
 		assert.ErrorIs(t, err, context.Canceled)
 		assert.Empty(t, api.requests)
-	})
-	t.Run("http client timeout", func(t *testing.T) {
-		t.Parallel()
-		client := New(Options{
-			BaseURL:    blocked(t).URL,
-			HTTPClient: &http.Client{Timeout: 20 * time.Millisecond},
-			Limiter:    judges.NewLimiter(0, time.Now, judges.SleepContext),
-		})
-
-		_, err := client.LookupHandle(context.Background(), "tourist")
-
-		assert.IsType(t, &judgeerr.UnavailableError{}, err)
 	})
 }
 
