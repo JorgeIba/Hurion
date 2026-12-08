@@ -1,0 +1,55 @@
+@cmd $ make scenario-docker SCRIPT=scenarios/ac_review.jsonl
+[line 7] setup_alias mentor_pedro = 2000
+[line 8] setup_alias student_luis = 3000
+[line 9] setup_alias student_maria = 4000
+[line 10] setup_roles mentor_pedro roles=[9999999991]
+[line 11] setup_roles student_luis roles=[1111111111]
+[line 12] setup_roles student_maria roles=[1111111111]
+[line 13] setup_channel #basicos = 123456
+@note # Problems 1 to 3
+[line 16] command "!add_problem basics http://leetcode.com/p1 Easy Arrays - Two Sum" by mentor_pedro in #basicos (mock_msg_1)
+[line 17] expect kind=message contains=["Problem ID: `1`"] PASS
+[line 18] command "!add_problem basics http://leetcode.com/p2 Medium Strings - Longest Substring" by mentor_pedro in #basicos (mock_msg_2)
+[line 19] expect kind=message contains=["Problem ID: `2`"] PASS
+[line 20] command "!add_problem basics http://leetcode.com/p3 Hard Graphs - Word Ladder" by mentor_pedro in #basicos (mock_msg_3)
+[line 21] expect kind=message contains=["Problem ID: `3`"] PASS
+@note # 1. A proposal puts the bot's review reactions on the student's own message and stays pending
+[line 24] command "!ac 1" by student_luis in #basicos (ref luis_p1 = mock_msg_4)
+[line 25] expect kind=reaction target=luis_p1(mock_msg_4) reactions=[✅ ❌] PASS
+[line 26] check pending_proposal target=luis_p1(mock_msg_4) user=student_luis problem=1 PASS
+[line 27] check not_solved user=student_luis problem=1 PASS
+@note # 2. Another student cannot approve it: no output, still pending
+[line 30] reaction ✅ by student_maria on luis_p1 (mock_msg_4)
+[line 31] expect none PASS
+[line 32] check pending_proposal target=luis_p1(mock_msg_4) PASS
+[line 33] check not_solved user=student_luis problem=1 PASS
+@note # 3. A mentor approves it: success reaction, review reactions removed, AC recorded
+[line 36] reaction ✅ by mentor_pedro on luis_p1 (mock_msg_4)
+[line 37] expect kind=reaction target=luis_p1(mock_msg_4) reactions=[🎈] removed=[✅ ❌] PASS
+[line 38] check solved user=student_luis problem=1 PASS
+[line 39] check no_pending_proposal target=luis_p1(mock_msg_4) PASS
+@note # 4. Reacting on an already resolved proposal does nothing
+[line 42] reaction ✅ by mentor_pedro on luis_p1 (mock_msg_4)
+[line 43] expect none PASS
+[line 44] check solved user=student_luis problem=1 PASS
+@note # 5. A second proposal rejected by a mentor
+[line 47] command "!ac 2" by student_luis in #basicos (ref luis_p2 = mock_msg_5)
+[line 48] expect kind=reaction target=luis_p2(mock_msg_5) reactions=[✅ ❌] PASS
+[line 49] check pending_proposal target=luis_p2(mock_msg_5) user=student_luis problem=2 PASS
+[line 51] reaction ❌ by mentor_pedro on luis_p2 (mock_msg_5)
+[line 52] expect kind=reaction target=luis_p2(mock_msg_5) reactions=[🗣️] removed=[✅ ❌] PASS
+[line 53] check not_solved user=student_luis problem=2 PASS
+[line 54] check no_pending_proposal target=luis_p2(mock_msg_5) PASS
+@note # 6. Proposing a problem that does not exist
+[line 57] command "!ac 999" by student_luis in #basicos (ref luis_bad = mock_msg_6)
+  error log: Service Error: (code 404) problem 999 does not exist
+[line 58] expect kind=message contains=["Problem `999` not found"] PASS
+[line 59] check no_pending_proposal target=luis_bad(mock_msg_6) PASS
+[line 60] check not_problem_exists id=999 PASS
+@note # 7. Proposing a problem that is already solved
+[line 63] command "!ac 1" by student_luis in #basicos (ref luis_again = mock_msg_7)
+  error log: Service Error: (code 409) user 3000 has already solved problem 1
+[line 64] expect kind=message contains=["has already solved problem `1`"] PASS
+[line 65] check no_pending_proposal target=luis_again(mock_msg_7) PASS
+PASS scenarios/ac_review.jsonl (42 steps)
+EXIT 0

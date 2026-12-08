@@ -1,0 +1,15 @@
+@note # An invalid script stops before any step runs (exit 2). Line 18 targets a ref that is not defined.
+@cmd $ hurion --mock-discord --seed --config scenarios/config.yaml --script invalid.jsonl
+INVALID invalid.jsonl:18: unknown target "luis_p9": define it with "ref" on an earlier command step
+EXIT 2
+@note # Same script, run 3 times: byte-identical output
+@cmd $ for i in 1 2 3; do hurion … --script scenarios/ac_review.jsonl 2>&1 | sha256sum; done
+efad872cc59ab0b8965372c0915d1895ceb577611ef94a2cf5dc03e34d8634d1  -
+efad872cc59ab0b8965372c0915d1895ceb577611ef94a2cf5dc03e34d8634d1  -
+efad872cc59ab0b8965372c0915d1895ceb577611ef94a2cf5dc03e34d8634d1  -
+@cmd $ ls data
+ls: cannot access 'data': No such file or directory
+@note # Before this PR (main, with scenarios/config.yaml copied to ./config.yaml): no expect, check or reaction steps
+@cmd $ hurion-main --mock-discord --seed --script ac_review.jsonl
+Script runner execution failed: line 17: validation failed: unknown instruction type "expect"
+EXIT 1

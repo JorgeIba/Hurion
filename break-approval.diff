@@ -1,0 +1,13 @@
+diff --git a/app/services/solution_service.go b/app/services/solution_service.go
+index 2be2c8e..4091cf0 100644
+--- a/app/services/solution_service.go
++++ b/app/services/solution_service.go
+@@ -159,7 +159,7 @@ func (service *SolutionService) AcceptACProposal(actor service_model.Actor, refe
+ 	if err := service.requireProblemManagement(actor, proposal.ProblemID); err != nil {
+ 		return service_model.PendingConfirmation{}, err
+ 	}
+-	pending, err := service.Datastore.AcceptPendingConfirmation(referenceID)
++	pending, err := service.Datastore.RemovePendingConfirmation(referenceID) // BUG: AC never recorded
+ 	if err != nil {
+ 		if dataerr.IsNotFound(err) {
+ 			return service_model.PendingConfirmation{}, serviceerr.NewNotFoundInfoError("proposal was resolved or replaced", err)
