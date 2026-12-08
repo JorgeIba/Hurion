@@ -30,7 +30,7 @@ make run
 make run FLAGS="--seed"
 ```
 
-The database defaults to `./data/db.sqlite`; Hurion creates the database schema on startup. The live bot needs `guild_id` to register slash commands. See [Configuration Reference](CONFIGURATION.md) for the full `config.yaml` and environment variable details.
+The database defaults to `./data/db.sqlite`; Hurion creates the database schema on startup. Use `--config <path>` (or `HURION_CONFIG`) to load a config file other than `config.yaml`. Offline mock runs never use this database; see the [Script Runner Guide](SCRIPT_RUNNER.md). The live bot needs `guild_id` to register slash commands. See [Configuration Reference](CONFIGURATION.md) for the full `config.yaml` and environment variable details.
 
 ## Run the bot with the exporter
 
@@ -78,7 +78,11 @@ Vite serves the UI on port `3000` and proxies `/exports` to the Go server on por
 | `make` or `make build` | Formats Go packages and builds `bin/hurion`. |
 | `make run FLAGS="..."` | Builds and runs the bot with the supplied flags. |
 | `make run-dev` | Builds and runs the bot with `--seed --exporter`. |
-| `make run-mock` | Runs a JSONL script against mock Discord providers; override the script with `SCRIPT_PATH=...`. |
+| `make scenario SCRIPT=scenarios/<name>.jsonl` | Runs one offline scenario against the fake Discord provider with an in-memory database and `scenarios/config.yaml`; prints `EXIT <code>` last. |
+| `make scenarios` | Runs every `scenarios/*.jsonl` and summarizes (exit 1 if any failed). |
+| `make run-mock` | Alias of `make scenario`; override the script with `SCRIPT_PATH=...` (default `scenarios/full_workflow.jsonl`). |
+| `make test-scenarios` | Runs the scenarios through `go test` (part of `make test`). |
+| `make test-docker`, `make scenarios-docker`, `make scenario-docker SCRIPT=...` | The same targets inside a `golang:1.27` container, for machines without a Go toolchain. Caches go to the git-ignored `.cache/`. |
 | `make run-server PORT=8080` | Builds the frontend and serves it with local exports through the Go server. |
 | `make stop-server PORT=8080` | Stops the local web server. |
 

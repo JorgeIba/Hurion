@@ -1,0 +1,34 @@
+# Problem management: add and list. (!remove_problem needs a 👍 confirmation, which cannot be scripted yet.)
+#
+#   make scenario SCRIPT=scenarios/problem_management.jsonl
+
+{"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+{"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+{"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+{"type": "setup_roles", "user_id": "student_luis", "roles": ["1111111111"]}
+{"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+
+# The help embed lists commands in a stable order (the same script always produces the same output)
+{"type": "command", "command": "!help", "executor_id": "student_luis", "channel_id": "#basicos"}
+{"type": "expect", "kind": "embed", "contains": "Available Commands"}
+
+# An empty class says so
+{"type": "command", "command": "!list", "executor_id": "student_luis", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "No problems found for class `basics`"}
+
+# A mentor adds problems
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p1 Easy Arrays - Two Sum", "executor_id": "mentor_pedro", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `1`"}
+{"type": "check", "problem_exists": {"id": 1}}
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p2 Medium Strings - Longest Substring", "executor_id": "mentor_pedro", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `2`"}
+{"type": "check", "problem_exists": {"id": 2}}
+
+# A student cannot add problems
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p3 Hard Graphs - Word Ladder", "executor_id": "student_luis", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "mentor or admin role is required", "not_contains": "was added correctly"}
+{"type": "check", "not_problem_exists": {"id": 3}}
+
+# The list shows every problem
+{"type": "command", "command": "!list", "executor_id": "student_luis", "channel_id": "#basicos"}
+{"type": "expect", "kind": "pagination", "contains": ["Two Sum", "Longest Substring"]}

@@ -131,19 +131,49 @@ In this repo, that usually means checks across boundaries like:
 ## Part 4: General Best Practices
 - **Pointer Helpers**: Use `ptrStr(s string) *string { return &s }` to handle optional fields in test structs.
 - **Mock Generation**: If you modify an interface, run `make generate` before writing tests.
-- **CI Readiness**: Tests must be parallel-safe and should not depend on local environment variables or files (except for `schema.sql`).
+- **CI Readiness**: Tests must be parallel-safe and should not depend on local environment variables or files (except for `schema.sql`). The only exceptions are tests that must be sequential because they touch process-global state: `scenarios/scenarios_test.go` (and the `NewMockEnv` tests in `app/script`) run sequentially, read repo files (`scenarios/*.jsonl`, `scenarios/config.yaml`), and set environment via `t.Setenv`.
 - **Workflow Additions**: Add new workflow coverage only when it provides confidence that existing unit and integration tests do not already provide.
 
 ---
 
-## Part 5: Scripted Dry-Run Testing
-*For details, see [SCRIPT_RUNNER.md](/docs/SCRIPT_RUNNER.md).*
+## Part 5: Agent Loop: Offline Scenarios
+*Reference: [SCRIPT_RUNNER.md](/docs/SCRIPT_RUNNER.md).*
 
-### What scripted tests prove
-- Complex, multi-step workflows behave correctly end-to-end under real or mock environments.
-- Presentation layout and image generation works correctly on large mock datasets (scale/UI testing).
-- Sequential scripting scenarios execute against real or mock servers without causing validation/confirmation lockouts.
+A **scenario** is a JSONL script in `scenarios/` that drives the real bot (handlers, services, database) offline and **verifies** it: `expect` asserts what the bot said, `check` asserts what the database holds. A run takes about a second, needs no Discord token or config file, and tells you exactly which line failed and what the bot did instead.
 
-### Scripted standards
-- **Use Mock Mode for QA/Scale Tests**: Run using `--mock-discord --script <file>.jsonl` to execute tests locally without spamming real Discord guilds.
-- **Fail Fast**: The script runner is designed to fail fast (`log.Fatalf`) on JSON unmarshal errors or unknown instructions to prevent execution corruption.
+### The loop
+1. **Write the scenario first**, with `expect`/`check` steps for the behavior you want (a bug reproduction or a new feature).
+2. **Run it and watch it fail**: `make scenario SCRIPT=scenarios/<name>.jsonl`. Read the `event:` lines to see the exact fields and texts the bot produces; never guess message texts.
+3. **Implement** the change.
+4. **Rerun** until it passes.
+5. **Keep it**: save the scenario under `scenarios/`, or convert it to a Go workflow test when it needs Go (below).
+6. Before finishing: `make test` (includes `test-scenarios`) and `make scenarios`.
+
+Without a local Go toolchain use the Docker variants: `make scenario-docker SCRIPT=...`, `make scenarios-docker`, `make test-docker`.
+
+### Scenarios or Go workflow tests?
+- Use a **scenario** for multi-step journeys told from the users' point of view (propose, review, check scores), and for quick reproduction while developing.
+- Use a **Go workflow test** (Part 3) when you must inject failures (a failing datastore, a panicking dependency), assert on typed values, or need Go control flow.
+
+### Exit codes
+`0` every step passed; `1` a step failed or the environment setup failed (bad `--config`, database error); `2` the script is invalid and nothing ran. Through `make`, read the `EXIT <code>` last line (make itself exits `2` on any failure). Failures print the line, the step, expected vs actual, every event of the step, captured error logs and panics. Runs are deterministic: the same script produces identical `stdout` and `stderr`.
+
+### Determinism notes
+`!score` output depends on `WEB_UI_BASE_URL` (pinned to `http://scenarios.invalid` in scenario runs). A `DB_PATH` would make runs stateful; the scenario targets clear it so every run starts from an empty in-memory database seeded from `scenarios/config.yaml`.
+
+### What cannot be verified offline
+A passing scenario does not prove any of the following. If your change touches one, say so in the PR and ask a human to check it on a live test bot.
+- Gateway behavior and reconnects.
+- Rate limits and the 3-second interaction deadline.
+- Real permissions, role hierarchy, and member caching.
+- Slash command registration.
+- Concurrent events and races.
+- Rendered images (only the state behind them, via `check`).
+- Payload rules and how Discord renders messages.
+- Paginated lists beyond the data present in the event.
+- Not scriptable yet: slash commands, buttons, modals, autocomplete, attachments, 👍/👎 confirmations, and reacting to messages the bot sent.
+
+### Scenario test standards
+- `scenarios/scenarios_test.go` runs every `scenarios/*.jsonl` through the same constructor as `make scenario`. It is **sequential by design** (error-log capture hooks the global logger) and reads repo files; those are the documented exceptions to the parallel-test rule.
+- Keep scenarios independent: each starts from an empty database seeded with `scenarios/config.yaml`, so build your own state through earlier steps.
+- Prefer `expect` with `kind`, `target` and `contains` over matching entire texts, and always pair a state-changing step with a `check`.

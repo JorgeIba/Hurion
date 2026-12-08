@@ -1,0 +1,10 @@
+# Fixed IDs for offline scenarios (make scenario, scenarios/*_test.go). Never point this at a real server.
+guild_id: "guild_1"
+admin_role_id: "9999999990"
+mentor_role_id: "9999999991"
+test_mode: false # test mode's whitelist would silently drop scenario events
+classes:
+  - code: "basics"
+    name: "Basics 2026"
+    room_ids: ["123456"] # alias #basicos in scenarios
+    role_ids: ["1111111111"] # student role

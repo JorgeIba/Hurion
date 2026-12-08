@@ -1,14 +1,15 @@
 package script
 
 import (
-	"bufio"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
 	"github.com/JorgeIba/Hurion/app/bot"
+	"github.com/JorgeIba/Hurion/app/data"
+	"github.com/JorgeIba/Hurion/app/dispatcher"
 	"github.com/JorgeIba/Hurion/app/logger"
 	"github.com/JorgeIba/Hurion/app/providers"
 	"github.com/bwmarrin/discordgo"
@@ -19,10 +20,56 @@ const (
 	InstructionTypeSetupRoles   = "setup_roles"
 	InstructionTypeSetupChannel = "setup_channel"
 	InstructionTypeCommand      = "command"
+	InstructionTypeReaction     = "reaction"
+	InstructionTypeExpect       = "expect"
+	InstructionTypeCheck        = "check"
 )
 
+// StringList decodes either a JSON string or an array of strings.
+type StringList []string
+
+func (l *StringList) UnmarshalJSON(data []byte) error {
+	trimmed := strings.TrimSpace(string(data))
+	if trimmed == "null" {
+		*l = nil
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "[") {
+		var items []string
+		if err := json.Unmarshal(data, &items); err != nil {
+			return err
+		}
+		*l = items
+		return nil
+	}
+	var single string
+	if err := json.Unmarshal(data, &single); err != nil {
+		return fmt.Errorf("expected a string or an array of strings: %w", err)
+	}
+	*l = []string{single}
+	return nil
+}
+
+// UserProblemCheck is the body of the "solved" and "not_solved" checks.
+type UserProblemCheck struct {
+	User    string `json:"user"`
+	Problem int64  `json:"problem"`
+}
+
+// ProposalCheck is the body of the "pending_proposal" and "no_pending_proposal" checks.
+type ProposalCheck struct {
+	Target  string `json:"target"`
+	User    string `json:"user"`
+	Problem *int64 `json:"problem"`
+}
+
+// ProblemCheck is the body of the "problem_exists" and "not_problem_exists" checks.
+type ProblemCheck struct {
+	ID int64 `json:"id"`
+}
+
 type ScriptInstruction struct {
-	Type         string   `json:"type"` // "setup_alias", "setup_roles", "setup_channel", or "command"
+	Type         string   `json:"type"` // setup_alias, setup_roles, setup_channel, command, reaction, expect or check
 	Alias        string   `json:"alias"`
 	UserID       string   `json:"user_id"`
 	Command      string   `json:"command"`
@@ -30,6 +77,30 @@ type ScriptInstruction struct {
 	ExecutorName string   `json:"executor_name"`
 	ChannelID    string   `json:"channel_id"`
 	Roles        []string `json:"roles"` // Only used in setup_roles
+
+	// command
+	Ref string `json:"ref"`
+
+	// reaction (also uses ExecutorID, ExecutorName, ChannelID) and expect/check targets
+	Emoji  string `json:"emoji"`
+	Target string `json:"target"`
+
+	// expect
+	None        bool       `json:"none"`
+	Kind        string     `json:"kind"`
+	Contains    StringList `json:"contains"`
+	NotContains StringList `json:"not_contains"`
+	Count       *int       `json:"count"`
+	Reactions   []string   `json:"reactions"`
+	Removed     []string   `json:"removed"`
+
+	// check (exactly one)
+	Solved            *UserProblemCheck `json:"solved"`
+	NotSolved         *UserProblemCheck `json:"not_solved"`
+	PendingProposal   *ProposalCheck    `json:"pending_proposal"`
+	NoPendingProposal *ProposalCheck    `json:"no_pending_proposal"`
+	ProblemExists     *ProblemCheck     `json:"problem_exists"`
+	NotProblemExists  *ProblemCheck     `json:"not_problem_exists"`
 }
 
 type UserRegistry struct {
@@ -120,125 +191,211 @@ type MockUserSetter interface {
 	SetUsername(userID, username string)
 }
 
+// RunnerConfig wires a Runner.
+type RunnerConfig struct {
+	Bot      *bot.Bot
+	Provider providers.DiscordProvider
+	GuildID  string
+	// Mock enables the reaction, expect and check steps, "ref", and strict JSON decoding.
+	Mock bool
+	// Events is required when Mock is set: the recorder fed by the bot's RecordingMessageSender.
+	Events *EventRecorder
+	// Store is required when Mock is set: the read-only datastore used by check steps.
+	Store data.QueryDatastore
+	// Panics and ErrorLogs are optional: recovered panics fail the step, error logs are only reported.
+	Panics    *PanicCollector
+	ErrorLogs *LogCapture
+	// Out receives the step report. Defaults to os.Stdout.
+	Out io.Writer
+}
+
 type Runner struct {
 	bot            *bot.Bot
 	provider       providers.DiscordProvider
 	defaultGuildID string
+	mock           bool
+	events         *EventRecorder
+	store          data.QueryDatastore
+	panics         *PanicCollector
+	errorLogs      *LogCapture
+	out            io.Writer
 }
 
-func NewRunner(appBot *bot.Bot, provider providers.DiscordProvider, defaultGuildID string) *Runner {
+func NewRunner(cfg RunnerConfig) *Runner {
+	if cfg.Mock && (cfg.Events == nil || cfg.Store == nil) {
+		panic("script.NewRunner: Mock mode requires Events and Store")
+	}
+	out := cfg.Out
+	if out == nil {
+		out = os.Stdout
+	}
 	return &Runner{
-		bot:            appBot,
-		provider:       provider,
-		defaultGuildID: defaultGuildID,
+		bot:            cfg.Bot,
+		provider:       cfg.Provider,
+		defaultGuildID: cfg.GuildID,
+		mock:           cfg.Mock,
+		events:         cfg.Events,
+		store:          cfg.Store,
+		panics:         cfg.Panics,
+		errorLogs:      cfg.ErrorLogs,
+		out:            out,
 	}
 }
 
-// RunScript reads commands from a JSONL file and executes them sequentially.
-func (r *Runner) RunScript(filepath string) error {
-	file, err := os.Open(filepath)
+func (r *Runner) printf(format string, args ...any) {
+	fmt.Fprintf(r.out, format, args...)
+}
+
+// RunScript validates the whole script, then executes it sequentially, failing fast.
+// It returns nil, an *InvalidScriptError (nothing ran) or a *StepFailedError.
+// The runner prints the step report and the failure report itself.
+func (r *Runner) RunScript(path string) error {
+	steps, err := r.loadScript(path)
 	if err != nil {
-		return fmt.Errorf("failed to open script file %s: %w", filepath, err)
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-	lineNumber := 0
-
-	userAliases := NewUserRegistry()
-	channelRegistry := NewChannelRegistry()
-	messageIDCounter := 1
-
-	for scanner.Scan() {
-		lineNumber++
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue // Skip empty lines and comments
-		}
-
-		var inst ScriptInstruction
-		if err := json.Unmarshal([]byte(line), &inst); err != nil {
-			return fmt.Errorf("line %d: failed to parse JSON: %w. Line: %s", lineNumber, err, line)
-		}
-
-		if err := r.validateInstruction(inst); err != nil {
-			return fmt.Errorf("line %d: validation failed: %w", lineNumber, err)
-		}
-
-		switch inst.Type {
-		case InstructionTypeSetupAlias:
-			userAliases.Register(inst.Alias, inst.UserID)
-			if userSetter, ok := r.provider.(MockUserSetter); ok {
-				userSetter.SetUsername(inst.UserID, inst.Alias)
+		if invalid, ok := err.(*InvalidScriptError); ok {
+			if invalid.Line > 0 {
+				r.printf("INVALID %s:%d: %s\n", invalid.Path, invalid.Line, invalid.Msg)
+			} else {
+				r.printf("INVALID %s: %s\n", invalid.Path, invalid.Msg)
 			}
-			logger.Log.Infof("Registered script alias: %s -> ID %s", inst.Alias, inst.UserID)
+		}
+		return err
+	}
+
+	var (
+		window        []dispatcher.OutputEvent // events of the most recent action step
+		lastErrorLogs []string                 // error logs of the most recent action step
+	)
+	for _, st := range steps {
+		r.printf("[line %d] %s", st.line, st.describe())
+
+		switch st.inst.Type {
+		case InstructionTypeSetupAlias:
+			r.printf("\n")
+			if userSetter, ok := r.provider.(MockUserSetter); ok {
+				userSetter.SetUsername(st.inst.UserID, st.inst.Alias)
+			}
+			logger.Log.Infof("Registered script alias: %s -> ID %s", st.inst.Alias, st.inst.UserID)
 
 		case InstructionTypeSetupRoles:
-			realUserID := userAliases.TranslateExecutor(inst.UserID)
-			roleSetter := r.provider.(MockRoleSetter) // Safe cast since validateInstruction verified it
-			roleSetter.SetUserRoles(realUserID, inst.Roles)
-			logger.Log.Infof("Registered mock roles for %s: %v", realUserID, inst.Roles)
+			r.printf("\n")
+			roleSetter := r.provider.(MockRoleSetter) // Safe cast since planning verified it
+			roleSetter.SetUserRoles(st.executorID, st.inst.Roles)
+			logger.Log.Infof("Registered mock roles for %s: %v", st.executorID, st.inst.Roles)
 
 		case InstructionTypeSetupChannel:
-			channelRegistry.Register(inst.Alias, inst.ChannelID)
-			logger.Log.Infof("Registered script channel alias: #%s -> ID %s", inst.Alias, inst.ChannelID)
+			r.printf("\n")
+			logger.Log.Infof("Registered script channel alias: #%s -> ID %s", st.inst.Alias, st.inst.ChannelID)
 
-		case InstructionTypeCommand:
-			// Translate executor and command text
-			inst.ExecutorID = userAliases.TranslateExecutor(inst.ExecutorID)
-			inst.Command = userAliases.TranslateCommand(inst.Command)
-			inst.Command = channelRegistry.TranslateCommand(inst.Command)
-
-			// Translate channel ID alias (e.g. "#basicos" -> "123456")
-			inst.ChannelID = channelRegistry.TranslateChannel(inst.ChannelID)
-
-			// Try to find the alias name if ExecutorName is missing
-			if inst.ExecutorName == "" {
-				name, ok := userAliases.GetNameByID(inst.ExecutorID)
-				if !ok {
-					return fmt.Errorf("line %d: executor ID '%s' is not registered as an alias and 'executor_name' is missing", lineNumber, inst.ExecutorID)
-				}
-				inst.ExecutorName = name
+		case InstructionTypeCommand, InstructionTypeReaction:
+			r.printf("\n")
+			r.resetCaptures()
+			if st.inst.Type == InstructionTypeCommand {
+				r.executeScriptCommand(st)
+			} else {
+				r.executeScriptReaction(st)
 			}
+			var panics, errorLogs []string
+			window, panics, errorLogs = r.collectCaptures()
+			for _, ev := range window {
+				r.printf("  event: %s\n", marshalEvent(ev))
+			}
+			for _, l := range errorLogs {
+				r.printf("  error log: %s\n", l)
+			}
+			if len(panics) > 0 {
+				return r.fail(path, st, "no panic", "recovered panic: "+strings.Join(panics, "; "), window, errorLogs, panics)
+			}
+			lastErrorLogs = errorLogs
 
-			r.executeScriptCommand(inst, messageIDCounter)
-			messageIDCounter++
+		case InstructionTypeExpect:
+			ok, expected, actual := r.evalExpect(st, window)
+			if !ok {
+				r.printf(" FAIL\n")
+				return r.fail(path, st, expected, actual, window, lastErrorLogs, nil)
+			}
+			r.printf(" PASS\n")
 
-		default:
-			return fmt.Errorf("line %d: unknown instruction type '%s'", lineNumber, inst.Type)
+		case InstructionTypeCheck:
+			ok, expected, actual := r.evalCheck(st)
+			if !ok {
+				r.printf(" FAIL\n")
+				return r.fail(path, st, expected, actual, window, lastErrorLogs, nil)
+			}
+			r.printf(" PASS\n")
 		}
-	}
-
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("error reading script file: %w", err)
 	}
 
 	logger.Log.Info("Script execution completed.")
+	r.printf("PASS %s (%d steps)\n", path, len(steps))
 	return nil
 }
 
+// fail prints the failure report and builds the typed error.
+func (r *Runner) fail(path string, st *step, expected, actual string, events []dispatcher.OutputEvent, errorLogs, panics []string) error {
+	err := &StepFailedError{
+		Path:      path,
+		Line:      st.line,
+		Step:      st.raw,
+		Expected:  expected,
+		Actual:    actual,
+		Events:    events,
+		ErrorLogs: errorLogs,
+		Panics:    panics,
+	}
+	r.printf("%s", err.Report())
+	r.printf("FAIL %s\n", path)
+	return err
+}
+
+// resetCaptures drops anything recorded outside an action step.
+func (r *Runner) resetCaptures() {
+	if r.events != nil {
+		r.events.Drain()
+	}
+	if r.panics != nil {
+		r.panics.Drain()
+	}
+	if r.errorLogs != nil {
+		r.errorLogs.Drain()
+	}
+}
+
+func (r *Runner) collectCaptures() (events []dispatcher.OutputEvent, panics, errorLogs []string) {
+	if r.events != nil {
+		events = r.events.Drain()
+	}
+	if r.panics != nil {
+		panics = r.panics.Drain()
+	}
+	if r.errorLogs != nil {
+		errorLogs = r.errorLogs.Drain()
+	}
+	return events, panics, errorLogs
+}
+
 // executeScriptCommand builds a mocked context and routes the command.
-func (r *Runner) executeScriptCommand(cmdData ScriptInstruction, msgID int) {
-	if cmdData.Command == "" {
+func (r *Runner) executeScriptCommand(st *step) {
+	if st.command == "" {
 		return
 	}
 
 	// Create a mock discordgo Message (always default GuildID to r.defaultGuildID)
 	author := &discordgo.User{
-		ID:       cmdData.ExecutorID,
-		Username: cmdData.ExecutorName,
+		ID:       st.executorID,
+		Username: st.executorName,
 	}
 
 	mockMessage := &discordgo.MessageCreate{
 		Message: &discordgo.Message{
-			ID:        fmt.Sprintf("mock_msg_%d", msgID),
-			ChannelID: cmdData.ChannelID,
+			ID:        st.msgID,
+			ChannelID: st.channelID,
 			GuildID:   r.defaultGuildID,
-			Content:   cmdData.Command,
+			Content:   st.command,
 			Author:    author,
 			Member: &discordgo.Member{
 				User: author,
-				Nick: cmdData.ExecutorName,
+				Nick: st.executorName,
 			},
 		},
 	}
@@ -247,31 +404,23 @@ func (r *Runner) executeScriptCommand(cmdData ScriptInstruction, msgID int) {
 	r.bot.HandleMessageEvent(mockMessage)
 }
 
-// validateInstruction checks both structural completeness of the instruction
-// and compatibility with the current runner provider.
-func (r *Runner) validateInstruction(inst ScriptInstruction) error {
-	switch inst.Type {
-	case InstructionTypeSetupAlias:
-		if strings.TrimSpace(inst.Alias) == "" || strings.TrimSpace(inst.UserID) == "" {
-			return errors.New("setup_alias requires non-empty 'alias' and 'user_id'")
-		}
-	case InstructionTypeSetupRoles:
-		if strings.TrimSpace(inst.UserID) == "" {
-			return errors.New("setup_roles requires non-empty 'user_id'")
-		}
-		if _, ok := r.provider.(MockRoleSetter); !ok {
-			return errors.New("setup_roles is only supported in Mock Script Mode (provider does not support mock roles)")
-		}
-	case InstructionTypeSetupChannel:
-		if strings.TrimSpace(inst.Alias) == "" || strings.TrimSpace(inst.ChannelID) == "" {
-			return errors.New("setup_channel requires non-empty 'alias' and 'channel_id'")
-		}
-	case InstructionTypeCommand:
-		if strings.TrimSpace(inst.ExecutorID) == "" {
-			return errors.New("command instruction requires a non-empty 'executor_id'")
-		}
-	default:
-		return fmt.Errorf("unknown instruction type %q", inst.Type)
+// executeScriptReaction injects a reaction add event as the executor.
+func (r *Runner) executeScriptReaction(st *step) {
+	user := &discordgo.User{
+		ID:       st.executorID,
+		Username: st.executorName,
 	}
-	return nil
+	r.bot.HandleReactionEvent(&discordgo.MessageReactionAdd{
+		MessageReaction: &discordgo.MessageReaction{
+			UserID:    st.executorID,
+			MessageID: st.targetID,
+			ChannelID: st.channelID,
+			GuildID:   r.defaultGuildID,
+			Emoji:     discordgo.Emoji{Name: st.inst.Emoji},
+		},
+		Member: &discordgo.Member{
+			User: user,
+			Nick: st.executorName,
+		},
+	})
 }

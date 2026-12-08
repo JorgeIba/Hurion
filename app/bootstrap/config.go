@@ -10,6 +10,22 @@ import (
 
 const DefaultConfigPath = "config.yaml"
 
+// ConfigPathEnv names the environment variable that selects the config file when --config is not given.
+const ConfigPathEnv = "HURION_CONFIG"
+
+// ResolveConfigPath picks the config file path: the --config flag wins, then HURION_CONFIG, then DefaultConfigPath.
+func ResolveConfigPath(flagValue string, getenv func(string) string) string {
+	if path := strings.TrimSpace(flagValue); path != "" {
+		return path
+	}
+	if getenv != nil {
+		if path := strings.TrimSpace(getenv(ConfigPathEnv)); path != "" {
+			return path
+		}
+	}
+	return DefaultConfigPath
+}
+
 // ClassConfig represents the configuration for a single class.
 type ClassConfig struct {
 	Code         string   `mapstructure:"code"`
