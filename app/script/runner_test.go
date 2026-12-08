@@ -1,6 +1,7 @@
 package script
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -119,7 +120,7 @@ func TestRunScript_HappyPath(t *testing.T) {
 	svcs := services.NewServices(db, authorization.New(authorization.NewDiscordRoleSource(fakeProvider, "guild_1"), "admin_role", "mentor_role", nil))
 
 	appBot := bot.NewBot(svcs, fakeProvider, fakeSender, nil, bot.BotConfig{GuildID: "guild_1"})
-	runner := NewRunner(appBot, fakeProvider, "guild_1")
+	runner := NewRunner(RunnerConfig{Bot: appBot, Provider: fakeProvider, GuildID: "guild_1", Out: io.Discard})
 
 	// 3. Act - execute script
 	err = runner.RunScript(scriptPath)
@@ -153,7 +154,7 @@ func TestRunScript_ParseFailure(t *testing.T) {
 	fakeSender := &mockMessageSender{}
 	svcs := services.NewServices(db, authorization.New(authorization.NewDiscordRoleSource(fakeProvider, "guild_1"), "admin_role", "mentor_role", nil))
 	appBot := bot.NewBot(svcs, fakeProvider, fakeSender, nil, bot.BotConfig{GuildID: "guild_1"})
-	runner := NewRunner(appBot, fakeProvider, "guild_1")
+	runner := NewRunner(RunnerConfig{Bot: appBot, Provider: fakeProvider, GuildID: "guild_1", Out: io.Discard})
 
 	// 3. Act
 	err = runner.RunScript(scriptPath)
@@ -204,7 +205,7 @@ func TestRunScript_ValidationFailures(t *testing.T) {
 
 		fakeProvider := NewFakeDiscordProvider()
 		appBot := bot.NewBot(svcs, fakeProvider, fakeSender, nil, bot.BotConfig{GuildID: "guild_1"})
-		runner := NewRunner(appBot, fakeProvider, "guild_1")
+		runner := NewRunner(RunnerConfig{Bot: appBot, Provider: fakeProvider, GuildID: "guild_1", Out: io.Discard})
 
 		err = runner.RunScript(scriptPath)
 		assert.Error(t, err)
@@ -222,7 +223,7 @@ func TestRunScript_ValidationFailures(t *testing.T) {
 
 		realProvider := &dummyProvider{}
 		appBot := bot.NewBot(svcs, realProvider, fakeSender, nil, bot.BotConfig{GuildID: "guild_1"})
-		runner := NewRunner(appBot, realProvider, "guild_1")
+		runner := NewRunner(RunnerConfig{Bot: appBot, Provider: realProvider, GuildID: "guild_1", Out: io.Discard})
 
 		err = runner.RunScript(scriptPath)
 		assert.Error(t, err)

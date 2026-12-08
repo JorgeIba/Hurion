@@ -1,0 +1,97 @@
+# Full class lifecycle through the real bot pipeline, offline.
+#
+#   make scenario SCRIPT=scenarios/full_workflow.jsonl
+#
+# Every step is checked: "expect" matches the bot's output of the most recent command/reaction,
+# "check" reads the database. The config is scenarios/config.yaml (seeded class "basics" on #basicos).
+
+# 1. Setup aliases (friendly name -> Discord ID), roles and channels
+{"type": "setup_alias", "user_id": "1000", "alias": "admin_jorge"}
+{"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+{"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+{"type": "setup_alias", "user_id": "4000", "alias": "student_maria"}
+
+# admin_role_id = 9999999990, mentor_role_id = 9999999991 (scenarios/config.yaml).
+# 2222222222 is the student role of the class created below.
+{"type": "setup_roles", "user_id": "admin_jorge", "roles": ["9999999990"]}
+{"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+{"type": "setup_roles", "user_id": "student_luis", "roles": ["2222222222"]}
+{"type": "setup_roles", "user_id": "student_maria", "roles": ["2222222222"]}
+
+{"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+{"type": "setup_channel", "alias": "advanced", "channel_id": "222222"}
+
+# 2. Admin workflow: create a class, link its room and its student role
+{"type": "command", "command": "!create_class advanced_go Advanced Go 2026", "executor_id": "admin_jorge", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "created correctly"}
+
+{"type": "command", "command": "!link_rooms advanced_go #advanced", "executor_id": "admin_jorge", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Successfully linked 1 rooms to class `advanced_go`"}
+
+{"type": "command", "command": "!link_roles advanced_go 2222222222", "executor_id": "admin_jorge", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Successfully linked 1 roles to class `advanced_go`"}
+
+# 3. Mentor workflow: add problems
+{"type": "command", "command": "!add_problem advanced_go http://leetcode.com/p1 Easy Go - Basics", "executor_id": "mentor_pedro", "channel_id": "#advanced"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `1`"}
+{"type": "check", "problem_exists": {"id": 1}}
+
+{"type": "command", "command": "!add_problem advanced_go http://leetcode.com/p2 Medium Go - Concurrency", "executor_id": "mentor_pedro", "channel_id": "#advanced"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `2`"}
+
+{"type": "command", "command": "!add_problem advanced_go http://leetcode.com/p3 Hard Go - Generics", "executor_id": "mentor_pedro", "channel_id": "#advanced"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `3`"}
+{"type": "check", "problem_exists": {"id": 3}}
+{"type": "check", "not_problem_exists": {"id": 4}}
+
+# 4. Student workflow: list problems
+{"type": "command", "command": "!list", "executor_id": "student_luis", "channel_id": "#advanced"}
+{"type": "expect", "kind": "pagination", "contains": ["Basics", "Concurrency", "Generics"]}
+
+# 5. Student proposes an AC; the mentor approves it with a reaction
+{"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#advanced", "ref": "luis_ac"}
+{"type": "expect", "kind": "reaction", "target": "luis_ac", "reactions": ["✅", "❌"]}
+{"type": "check", "pending_proposal": {"target": "luis_ac", "user": "student_luis", "problem": 1}}
+{"type": "check", "not_solved": {"user": "student_luis", "problem": 1}}
+
+{"type": "reaction", "emoji": "✅", "target": "luis_ac", "executor_id": "mentor_pedro"}
+{"type": "expect", "kind": "reaction", "target": "luis_ac", "reactions": ["🎈"], "removed": ["✅", "❌"]}
+{"type": "check", "solved": {"user": "student_luis", "problem": 1}}
+{"type": "check", "no_pending_proposal": {"target": "luis_ac"}}
+
+# 6. Mentor grants ACs directly (a real feature, separate from the proposal flow)
+{"type": "command", "command": "!ac @student_maria 1", "executor_id": "mentor_pedro", "channel_id": "#advanced"}
+{"type": "expect", "kind": "reaction", "reactions": ["🎈"]}
+{"type": "check", "solved": {"user": "student_maria", "problem": 1}}
+
+{"type": "command", "command": "!ac @student_maria 2", "executor_id": "mentor_pedro", "channel_id": "#advanced"}
+{"type": "expect", "kind": "reaction", "reactions": ["🎈"]}
+{"type": "check", "solved": {"user": "student_maria", "problem": 2}}
+
+{"type": "command", "command": "!ac @student_maria 3", "executor_id": "mentor_pedro", "channel_id": "#advanced"}
+{"type": "expect", "kind": "reaction", "reactions": ["🎈"]}
+{"type": "check", "solved": {"user": "student_maria", "problem": 3}}
+
+# 7. Unauthorized actions
+# A student cannot grant ACs to someone else
+{"type": "command", "command": "!ac @student_luis 3", "executor_id": "student_luis", "channel_id": "#advanced"}
+{"type": "expect", "kind": "message", "contains": "mentor or admin role is required"}
+{"type": "check", "not_solved": {"user": "student_luis", "problem": 3}}
+
+# A destructive admin command only asks for confirmation (the 👍 confirmation cannot be scripted yet)
+{"type": "command", "command": "!exterminate_class advanced_go", "executor_id": "student_maria", "channel_id": "#advanced"}
+{"type": "expect", "kind": "confirmation", "contains": "COMPLETELY DELETE class `advanced_go`"}
+{"type": "check", "problem_exists": {"id": 1}}
+
+# 8. Rendering scores
+# !score only links to the Web UI (WEB_UI_BASE_URL is pinned for scenario runs)
+{"type": "command", "command": "!score", "executor_id": "student_luis", "channel_id": "#advanced"}
+{"type": "expect", "kind": "embed", "contains": "Scoreboard for class `advanced_go`"}
+
+# The numbers behind the images are verified with checks; the PNG itself is not inspected
+{"type": "command", "command": "!score_of @student_maria", "executor_id": "student_luis", "channel_id": "#advanced"}
+{"type": "expect", "kind": "file", "count": 1, "contains": "Score of `student_maria` in the class `advanced_go`"}
+
+# 9. Scores overview for all classes
+{"type": "command", "command": "!scores", "executor_id": "admin_jorge", "channel_id": "#basicos"}
+{"type": "expect", "kind": "file", "contains": ["Score of class Advanced Go 2026", "score_advanced_go.png"]}

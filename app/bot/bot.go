@@ -24,13 +24,20 @@ type Bot struct {
 	whitelistUsers         map[string]struct{}
 	whitelistRoles         map[string]struct{}
 	guildID                string
+	panicReporter          PanicReporter
 }
+
+// PanicReporter is told about every panic recovered by an event handler.
+type PanicReporter func(source string, recovered any)
 
 type BotConfig struct {
 	TestMode         bool
 	WhitelistUserIDs []string
 	WhitelistRoleIDs []string
 	GuildID          string
+	// PanicReporter, when set, is told about every panic recovered by an event handler
+	// (in addition to the log entry). Scenario runs use it to fail the step.
+	PanicReporter PanicReporter
 }
 
 // NewBot accepts a nil responder only when no interaction events will be handled.
@@ -55,6 +62,7 @@ func NewBot(svcs *services.Services, provider providers.DiscordProvider, sender 
 		whitelistUsers:         userMap,
 		whitelistRoles:         roleMap,
 		guildID:                cfg.GuildID,
+		panicReporter:          cfg.PanicReporter,
 	}
 }
 
@@ -108,14 +116,18 @@ func (bot *Bot) RegisterHandlers(s *discordgo.Session, problemInteractionControl
 	})
 }
 
-func recoverHandlerPanic(eventName string) {
+// recoverHandlerPanic must be deferred directly so that recover() sees the panic.
+func (bot *Bot) recoverHandlerPanic(eventName string) {
 	if recovered := recover(); recovered != nil {
 		logger.Log.Errorf("Panic recovered in %s handler: %v", eventName, recovered)
+		if bot.panicReporter != nil {
+			bot.panicReporter(eventName, recovered)
+		}
 	}
 }
 
 func (bot *Bot) HandleMessageEvent(m *discordgo.MessageCreate) {
-	defer recoverHandlerPanic("message event")
+	defer bot.recoverHandlerPanic("message event")
 
 	if bot.testMode {
 		roles := bot.resolveUserRoles(m.Member, m.GuildID, m.Author.ID)
@@ -164,7 +176,7 @@ func (bot *Bot) messageHandler(m *discordgo.MessageCreate) {
 }
 
 func (bot *Bot) HandleReactionEvent(r *discordgo.MessageReactionAdd) {
-	defer recoverHandlerPanic("reaction event")
+	defer bot.recoverHandlerPanic("reaction event")
 
 	if bot.testMode {
 		roles := bot.resolveUserRoles(r.Member, r.GuildID, r.UserID)
@@ -213,7 +225,7 @@ func (bot *Bot) reactionHandler(r *discordgo.MessageReactionAdd) {
 }
 
 func (bot *Bot) HandleInteractionEvent(s *discordgo.Session, event *discordgo.InteractionCreate, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController) {
-	defer recoverHandlerPanic("interaction event")
+	defer bot.recoverHandlerPanic("interaction event")
 
 	if event == nil || event.Interaction == nil {
 		return

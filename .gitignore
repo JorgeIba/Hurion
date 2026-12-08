@@ -53,3 +53,6 @@ web/*.pid
 web/node_modules
 web/dist/
 *.tsbuildinfo
+
+# Docker-based Go builds (make test-docker, make scenarios-docker)
+/.cache/

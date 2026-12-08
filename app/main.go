@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -21,22 +22,42 @@ import (
 	"github.com/JorgeIba/Hurion/app/services"
 	"github.com/JorgeIba/Hurion/app/workers"
 	"github.com/bwmarrin/discordgo"
+	"github.com/sirupsen/logrus"
 )
 
 func main() {
+	// os.Exit would skip deferred cleanup, so everything lives in run().
+	os.Exit(run())
+}
+
+func run() int {
 	logger.Init()
 
 	// 1. Parse CLI flags globally
-	seedFlag := flag.Bool("seed", false, "Bootstrap the database from config.yaml")
+	seedFlag := flag.Bool("seed", false, "Bootstrap the database from the config file")
 	mockDiscordFlag := flag.Bool("mock-discord", false, "Use local mock providers instead of real Discord APIs")
 	scriptFlag := flag.String("script", "", "Path to JSONL script file to run")
 	exporterFlag := flag.Bool("exporter", false, "Enable automatic background scoreboard JSON exporting")
+	configFlag := flag.String("config", "", "Path to the config file (default: config.yaml)")
 	flag.Parse()
 
-	// 2. Shared Setup (Config, DB, Services)
-	cfg, err := bootstrap.LoadConfig(bootstrap.DefaultConfigPath)
+	// 2. Hydrate the RunConfig
+	runCfg, err := bootstrap.NewRunConfig(*mockDiscordFlag, *scriptFlag)
+	if err != nil {
+		log.Fatalf("Configuration error: %v", err)
+	}
+	if runCfg.Mode == bootstrap.ModeMockScript {
+		configureMockLogging()
+	}
+
+	// 3. Shared Setup (Config, DB, Services)
+	cfg, err := bootstrap.LoadConfig(*configFlag)
 	if err != nil {
 		log.Fatalf("Failed to load configuration: %v", err)
+	}
+
+	if runCfg.Mode == bootstrap.ModeMockScript {
+		return runMockScript(cfg, runCfg, *seedFlag, *exporterFlag)
 	}
 
 	dbPath := os.Getenv("DB_PATH")
@@ -55,34 +76,22 @@ func main() {
 
 	token := os.Getenv("DISCORD_BOT_TOKEN")
 
-	// 3. Hydrate the RunConfig
-	runCfg, err := bootstrap.NewRunConfig(*mockDiscordFlag, *scriptFlag)
-	if err != nil {
-		log.Fatalf("Configuration error: %v", err)
-	}
 	logger.Log.Infof("Booting Discord Bot in mode: %s", runCfg.Mode)
 
-	// 5. Determine Provider (Offline Mock vs Online Real)
-	var session *discordgo.Session
-	var provider providers.DiscordProvider
-
-	if runCfg.UsesMockProvider() {
-		provider = script.NewFakeDiscordProvider()
-	} else {
-		if token == "" {
-			log.Fatalf("DISCORD_BOT_TOKEN environment variable is required when not running offline")
-		}
-		session, err = discordgo.New("Bot " + token)
-		if err != nil {
-			log.Fatalf("Failed to create discord session: %v", err)
-		}
-		provider = providers.NewProviderDiscord(providers.NewDiscordGoSessionAdapter(session))
+	// 5. Determine Provider (online only: Mock Script Mode returned above)
+	if token == "" {
+		log.Fatalf("DISCORD_BOT_TOKEN environment variable is required when not running offline")
 	}
+	session, err := discordgo.New("Bot " + token)
+	if err != nil {
+		log.Fatalf("Failed to create discord session: %v", err)
+	}
+	var provider providers.DiscordProvider = providers.NewProviderDiscord(providers.NewDiscordGoSessionAdapter(session))
 
 	// 6. Determine Message Sender (Console vs Discord)
 	var sender dispatcher.MessageSender
 	if runCfg.UsesConsoleSender() {
-		sender = dispatcher.NewConsoleMessageSender()
+		sender = dispatcher.NewConsoleMessageSender(os.Stdout)
 	} else {
 		realSender := dispatcher.NewDispatcher(session, 5)
 		realSender.Start()
@@ -91,9 +100,6 @@ func main() {
 	}
 
 	guildID := cfg.GuildID
-	if runCfg.Mode == bootstrap.ModeMockScript && guildID == "" {
-		guildID = "guild_1"
-	}
 	roleSource := authorization.NewDiscordRoleSource(provider, guildID)
 	authorizer := authorization.New(
 		roleSource,
@@ -128,10 +134,7 @@ func main() {
 	}
 
 	// 7. Assemble the Bot
-	var responder dispatcher.InteractionResponder
-	if session != nil {
-		responder = dispatcher.NewDiscordInteractionResponder(session)
-	}
+	responder := dispatcher.NewDiscordInteractionResponder(session)
 	botCfg := bot.BotConfig{
 		TestMode:         cfg.TestMode,
 		WhitelistUserIDs: cfg.WhitelistUserIDs,
@@ -144,17 +147,16 @@ func main() {
 
 	// 8. Execute Application Behavior
 	switch runCfg.Mode {
-	case bootstrap.ModeMockScript, bootstrap.ModeOnlineScript:
+	case bootstrap.ModeOnlineScript:
 		guildID := cfg.GuildID
-		if runCfg.Mode == bootstrap.ModeMockScript && guildID == "" {
-			guildID = "guild_1"
-		}
-		if runCfg.Mode == bootstrap.ModeOnlineScript && guildID == "" {
+		if guildID == "" {
 			log.Fatalf("Configuration error: 'guild_id' must be configured in config.yaml for Online Script Mode.")
 		}
-		runner := script.NewRunner(appBot, provider, guildID)
+		runner := script.NewRunner(script.RunnerConfig{Bot: appBot, Provider: provider, GuildID: guildID})
 		if err := runner.RunScript(runCfg.ScriptPath); err != nil {
-			log.Fatalf("Script runner execution failed: %v", err)
+			// The runner already printed the step or failure report to stdout.
+			fmt.Fprintf(os.Stderr, "script failed: %v\n", err)
+			return script.ExitCode(err)
 		}
 	case bootstrap.ModeOnlineDaemon:
 		guildID := cfg.GuildID
@@ -200,4 +202,38 @@ func main() {
 		logger.Log.Info("Shutting down the bot...")
 		logger.Log.Info("Bot shut down successfully.")
 	}
+	return 0
+}
+
+// configureMockLogging makes Mock Script Mode output deterministic: no timestamps or colours,
+// and logs go to stderr so stdout carries only the step report.
+func configureMockLogging() {
+	logger.Log.SetOutput(os.Stderr)
+	logger.Log.SetFormatter(&logrus.TextFormatter{DisableTimestamp: true, DisableColors: true})
+}
+
+// runMockScript runs a script fully offline and returns the process exit code:
+// 0 pass, 1 a step failed, 2 the script is invalid.
+func runMockScript(cfg bootstrap.Config, runCfg bootstrap.RunConfig, seed, exporter bool) int {
+	logger.Log.Infof("Booting Discord Bot in mode: %s", runCfg.Mode)
+	if exporter {
+		logger.Log.Warn("--exporter is ignored in Mock Script Mode")
+	}
+	// DB_PATH empty (the default) selects a private in-memory database, so runs never touch ./data.
+	env, err := script.NewMockEnv(script.MockEnvConfig{
+		Config: cfg,
+		Seed:   seed,
+		DBPath: os.Getenv("DB_PATH"),
+	})
+	if err != nil {
+		log.Fatalf("Failed to build the mock environment: %v", err)
+	}
+	defer env.Close()
+
+	if err := env.Runner.RunScript(runCfg.ScriptPath); err != nil {
+		// The runner already printed the step or failure report to stdout.
+		fmt.Fprintf(os.Stderr, "script failed: %v\n", err)
+		return script.ExitCode(err)
+	}
+	return 0
 }
