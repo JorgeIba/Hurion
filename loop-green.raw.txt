@@ -1,0 +1,69 @@
+==> Compiling binary...
+Schema applied successfully
+[line 7] {"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+[line 8] {"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+[line 9] {"type": "setup_alias", "user_id": "4000", "alias": "student_maria"}
+[line 10] {"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+[line 11] {"type": "setup_roles", "user_id": "student_luis", "roles": ["1111111111"]}
+[line 12] {"type": "setup_roles", "user_id": "student_maria", "roles": ["1111111111"]}
+[line 13] {"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+[line 16] {"type": "command", "command": "!add_problem basics http://leetcode.com/p1 Easy Arrays - Two Sum", "executor_id": "mentor_pedro", "channel_id": "#basicos"} -> mock_msg_1
+[BOT MESSAGE -> #123456]: Problem `Two Sum` was added correctly to the class `basics`, Problem ID: `1`
+
+  event: {"kind":"message","channel_id":"123456","content":"Problem `Two Sum` was added correctly to the class `basics`, Problem ID: `1`\n"}
+[line 17] {"type": "expect", "kind": "message", "contains": "Problem ID: `1`"} PASS
+[line 18] {"type": "command", "command": "!add_problem basics http://leetcode.com/p2 Medium Strings - Longest Substring", "executor_id": "mentor_pedro", "channel_id": "#basicos"} -> mock_msg_2
+[BOT MESSAGE -> #123456]: Problem `Longest Substring` was added correctly to the class `basics`, Problem ID: `2`
+
+  event: {"kind":"message","channel_id":"123456","content":"Problem `Longest Substring` was added correctly to the class `basics`, Problem ID: `2`\n"}
+[line 19] {"type": "expect", "kind": "message", "contains": "Problem ID: `2`"} PASS
+[line 20] {"type": "command", "command": "!add_problem basics http://leetcode.com/p3 Hard Graphs - Word Ladder", "executor_id": "mentor_pedro", "channel_id": "#basicos"} -> mock_msg_3
+[BOT MESSAGE -> #123456]: Problem `Word Ladder` was added correctly to the class `basics`, Problem ID: `3`
+
+  event: {"kind":"message","channel_id":"123456","content":"Problem `Word Ladder` was added correctly to the class `basics`, Problem ID: `3`\n"}
+[line 21] {"type": "expect", "kind": "message", "contains": "Problem ID: `3`"} PASS
+[line 24] {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p1"} -> mock_msg_4
+[BOT REACTION -> msg:mock_msg_4 in #123456]: +[✅ ❌] / -[]
+  event: {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["✅","❌"]}
+[line 25] {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["✅", "❌"]} -> mock_msg_4 PASS
+[line 27] {"type": "check", "pending_proposal": {"target": "mock_msg_4", "user": "student_luis", "problem": 1}} -> mock_msg_4 PASS
+[line 28] {"type": "check", "not_solved": {"user": "student_luis", "problem": 1}} PASS
+[line 31] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "student_maria"} -> mock_msg_4
+[line 32] {"type": "expect", "none": true} PASS
+[line 33] {"type": "check", "pending_proposal": {"target": "luis_p1"}} -> mock_msg_4 PASS
+[line 34] {"type": "check", "not_solved": {"user": "student_luis", "problem": 1}} PASS
+[line 37] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"} -> mock_msg_4
+[BOT REACTION -> msg:mock_msg_4 in #123456]: +[🎈] / -[✅ ❌]
+  event: {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["🎈"],"removed":["✅","❌"]}
+[line 38] {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["🎈"], "removed": ["✅", "❌"]} -> mock_msg_4 PASS
+[line 39] {"type": "check", "solved": {"user": "student_luis", "problem": 1}} PASS
+[line 40] {"type": "check", "no_pending_proposal": {"target": "luis_p1"}} -> mock_msg_4 PASS
+[line 43] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"} -> mock_msg_4
+[line 44] {"type": "expect", "none": true} PASS
+[line 45] {"type": "check", "solved": {"user": "student_luis", "problem": 1}} PASS
+[line 48] {"type": "command", "command": "!ac 2", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p2"} -> mock_msg_5
+[BOT REACTION -> msg:mock_msg_5 in #123456]: +[✅ ❌] / -[]
+  event: {"kind":"reaction","channel_id":"123456","target":"mock_msg_5","reactions":["✅","❌"]}
+[line 49] {"type": "expect", "kind": "reaction", "target": "luis_p2", "reactions": ["✅", "❌"]} -> mock_msg_5 PASS
+[line 50] {"type": "check", "pending_proposal": {"target": "luis_p2", "user": "student_luis", "problem": 2}} -> mock_msg_5 PASS
+[line 52] {"type": "reaction", "emoji": "❌", "target": "luis_p2", "executor_id": "mentor_pedro"} -> mock_msg_5
+[BOT REACTION -> msg:mock_msg_5 in #123456]: +[🗣️] / -[✅ ❌]
+  event: {"kind":"reaction","channel_id":"123456","target":"mock_msg_5","reactions":["🗣️"],"removed":["✅","❌"]}
+[line 53] {"type": "expect", "kind": "reaction", "target": "luis_p2", "reactions": ["🗣️"], "removed": ["✅", "❌"]} -> mock_msg_5 PASS
+[line 54] {"type": "check", "not_solved": {"user": "student_luis", "problem": 2}} PASS
+[line 55] {"type": "check", "no_pending_proposal": {"target": "luis_p2"}} -> mock_msg_5 PASS
+[line 58] {"type": "command", "command": "!ac 999", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_bad"} -> mock_msg_6
+[BOT MESSAGE -> #123456]: Problem `999` not found for user `student_luis`
+  event: {"kind":"message","channel_id":"123456","content":"Problem `999` not found for user `student_luis`"}
+  error log: Service Error: (code 404) problem 999 does not exist
+[line 59] {"type": "expect", "kind": "message", "contains": "Problem `999` not found"} PASS
+[line 60] {"type": "check", "no_pending_proposal": {"target": "luis_bad"}} -> mock_msg_6 PASS
+[line 61] {"type": "check", "not_problem_exists": {"id": 999}} PASS
+[line 64] {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_again"} -> mock_msg_7
+[BOT MESSAGE -> #123456]: User `student_luis` has already solved problem `1`
+  event: {"kind":"message","channel_id":"123456","content":"User `student_luis` has already solved problem `1`"}
+  error log: Service Error: (code 409) user 3000 has already solved problem 1
+[line 65] {"type": "expect", "kind": "message", "contains": "has already solved problem `1`"} PASS
+[line 66] {"type": "check", "no_pending_proposal": {"target": "luis_again"}} -> mock_msg_7 PASS
+PASS scenarios/ac_review.jsonl (42 steps)
+EXIT 0

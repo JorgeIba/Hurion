@@ -1,0 +1,190 @@
+Schema applied successfully
+time="2026-12-08T12:49:50Z" level=info msg="Starting configuration reconciliation..."
+time="2026-12-08T12:49:50Z" level=info msg="Created missing class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Linked room \"123456\" to class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Linked role \"1111111111\" to class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Configuration reconciliation complete."
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: mentor_pedro -> ID 2000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: student_luis -> ID 3000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: student_maria -> ID 4000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 2000: [9999999991]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 3000: [1111111111]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 4000: [1111111111]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script channel alias: #basicos -> ID 123456"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Two Sum was added correctly to the class basics, Problem ID: `1`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Longest Substring was added correctly to the class basics, Problem ID: `2`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Word Ladder was added correctly to the class basics, Problem ID: `3`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!ac"
+time="2026-12-08T12:49:50Z" level=info msg="Proposing AC: user 3000, problem 1"
+time="2026-12-08T12:49:50Z" level=info msg="Problem AC-ed by mentor 2000: {MessageID:mock_msg_4 UserID:3000 ProblemID:1}"
+Schema applied successfully
+time="2026-12-08T12:49:50Z" level=info msg="Starting configuration reconciliation..."
+time="2026-12-08T12:49:50Z" level=info msg="Created missing class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Linked room \"123456\" to class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Linked role \"1111111111\" to class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Configuration reconciliation complete."
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: admin_jorge -> ID 1000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: mentor_pedro -> ID 2000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: student_luis -> ID 3000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: student_maria -> ID 4000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 1000: [9999999990]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 2000: [9999999991]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 3000: [2222222222]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 4000: [2222222222]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script channel alias: #basicos -> ID 123456"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script channel alias: #advanced -> ID 222222"
+time="2026-12-08T12:49:50Z" level=info msg="!create_class"
+time="2026-12-08T12:49:50Z" level=info msg="Class advanced_go - Advanced Go 2026 created correctly!"
+time="2026-12-08T12:49:50Z" level=info msg="!link_rooms"
+time="2026-12-08T12:49:50Z" level=info msg="!link_roles"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Basics was added correctly to the class advanced_go, Problem ID: `1`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Concurrency was added correctly to the class advanced_go, Problem ID: `2`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Generics was added correctly to the class advanced_go, Problem ID: `3`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!list"
+time="2026-12-08T12:49:50Z" level=info msg="Sending info"
+time="2026-12-08T12:49:50Z" level=info msg="!ac"
+time="2026-12-08T12:49:50Z" level=info msg="Proposing AC: user 3000, problem 1"
+time="2026-12-08T12:49:50Z" level=info msg="Problem AC-ed by mentor 2000: {MessageID:mock_msg_8 UserID:3000 ProblemID:1}"
+Schema applied successfully
+time="2026-12-08T12:49:50Z" level=info msg="Starting configuration reconciliation..."
+time="2026-12-08T12:49:50Z" level=info msg="Created missing class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Linked room \"123456\" to class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Linked role \"1111111111\" to class \"basics\"."
+time="2026-12-08T12:49:50Z" level=info msg="Configuration reconciliation complete."
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: mentor_pedro -> ID 2000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script alias: student_luis -> ID 3000"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 2000: [9999999991]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered mock roles for 3000: [1111111111]"
+time="2026-12-08T12:49:50Z" level=info msg="Registered script channel alias: #basicos -> ID 123456"
+time="2026-12-08T12:49:50Z" level=info msg="!help"
+time="2026-12-08T12:49:50Z" level=info msg="!list"
+time="2026-12-08T12:49:50Z" level=info msg="No problems found for class basics"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Two Sum was added correctly to the class basics, Problem ID: `1`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=info msg="Problem Longest Substring was added correctly to the class basics, Problem ID: `2`\n"
+time="2026-12-08T12:49:50Z" level=info msg="!add_problem"
+time="2026-12-08T12:49:50Z" level=error msg="Service Error: (code 403) permission denied"
+time="2026-12-08T12:49:50Z" level=info msg="!list"
+time="2026-12-08T12:49:50Z" level=info msg="Sending info"
+time="2026-12-08T12:49:50Z" level=info msg="Script execution completed."
+--- FAIL: TestScenarios (0.01s)
+    --- FAIL: TestScenarios/ac_review.jsonl (0.00s)
+        scenarios_test.go:42: scenario failed (exit code 1): step failed at ac_review.jsonl:39: user student_luis solved problem 1: false
+            
+            [line 7] {"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+            [line 8] {"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+            [line 9] {"type": "setup_alias", "user_id": "4000", "alias": "student_maria"}
+            [line 10] {"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+            [line 11] {"type": "setup_roles", "user_id": "student_luis", "roles": ["1111111111"]}
+            [line 12] {"type": "setup_roles", "user_id": "student_maria", "roles": ["1111111111"]}
+            [line 13] {"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+            [line 16] {"type": "command", "command": "!add_problem basics http://leetcode.com/p1 Easy Arrays - Two Sum", "executor_id": "mentor_pedro", "channel_id": "#basicos"} -> mock_msg_1
+            [BOT MESSAGE -> #123456]: Problem `Two Sum` was added correctly to the class `basics`, Problem ID: `1`
+            
+              event: {"kind":"message","channel_id":"123456","content":"Problem `Two Sum` was added correctly to the class `basics`, Problem ID: `1`\n"}
+            [line 17] {"type": "expect", "kind": "message", "contains": "Problem ID: `1`"} PASS
+            [line 18] {"type": "command", "command": "!add_problem basics http://leetcode.com/p2 Medium Strings - Longest Substring", "executor_id": "mentor_pedro", "channel_id": "#basicos"} -> mock_msg_2
+            [BOT MESSAGE -> #123456]: Problem `Longest Substring` was added correctly to the class `basics`, Problem ID: `2`
+            
+              event: {"kind":"message","channel_id":"123456","content":"Problem `Longest Substring` was added correctly to the class `basics`, Problem ID: `2`\n"}
+            [line 19] {"type": "expect", "kind": "message", "contains": "Problem ID: `2`"} PASS
+            [line 20] {"type": "command", "command": "!add_problem basics http://leetcode.com/p3 Hard Graphs - Word Ladder", "executor_id": "mentor_pedro", "channel_id": "#basicos"} -> mock_msg_3
+            [BOT MESSAGE -> #123456]: Problem `Word Ladder` was added correctly to the class `basics`, Problem ID: `3`
+            
+              event: {"kind":"message","channel_id":"123456","content":"Problem `Word Ladder` was added correctly to the class `basics`, Problem ID: `3`\n"}
+            [line 21] {"type": "expect", "kind": "message", "contains": "Problem ID: `3`"} PASS
+            [line 24] {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p1"} -> mock_msg_4
+            [BOT REACTION -> msg:mock_msg_4 in #123456]: +[✅ ❌] / -[]
+              event: {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["✅","❌"]}
+            [line 25] {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["✅", "❌"]} -> mock_msg_4 PASS
+            [line 27] {"type": "check", "pending_proposal": {"target": "mock_msg_4", "user": "student_luis", "problem": 1}} -> mock_msg_4 PASS
+            [line 28] {"type": "check", "not_solved": {"user": "student_luis", "problem": 1}} PASS
+            [line 31] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "student_maria"} -> mock_msg_4
+            [line 32] {"type": "expect", "none": true} PASS
+            [line 33] {"type": "check", "pending_proposal": {"target": "luis_p1"}} -> mock_msg_4 PASS
+            [line 34] {"type": "check", "not_solved": {"user": "student_luis", "problem": 1}} PASS
+            [line 37] {"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"} -> mock_msg_4
+            [BOT REACTION -> msg:mock_msg_4 in #123456]: +[🎈] / -[✅ ❌]
+              event: {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["🎈"],"removed":["✅","❌"]}
+            [line 38] {"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["🎈"], "removed": ["✅", "❌"]} -> mock_msg_4 PASS
+            [line 39] {"type": "check", "solved": {"user": "student_luis", "problem": 1}} FAIL
+            FAILED ac_review.jsonl:39
+              step:     {"type": "check", "solved": {"user": "student_luis", "problem": 1}}
+              actual:   user student_luis solved problem 1: false
+              events:
+                {"kind":"reaction","channel_id":"123456","target":"mock_msg_4","reactions":["🎈"],"removed":["✅","❌"]}
+            FAIL ac_review.jsonl
+    --- FAIL: TestScenarios/full_workflow.jsonl (0.00s)
+        scenarios_test.go:42: scenario failed (exit code 1): step failed at full_workflow.jsonl:59: user student_luis solved problem 1: false
+            
+            [line 9] {"type": "setup_alias", "user_id": "1000", "alias": "admin_jorge"}
+            [line 10] {"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+            [line 11] {"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+            [line 12] {"type": "setup_alias", "user_id": "4000", "alias": "student_maria"}
+            [line 16] {"type": "setup_roles", "user_id": "admin_jorge", "roles": ["9999999990"]}
+            [line 17] {"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+            [line 18] {"type": "setup_roles", "user_id": "student_luis", "roles": ["2222222222"]}
+            [line 19] {"type": "setup_roles", "user_id": "student_maria", "roles": ["2222222222"]}
+            [line 21] {"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+            [line 22] {"type": "setup_channel", "alias": "advanced", "channel_id": "222222"}
+            [line 25] {"type": "command", "command": "!create_class advanced_go Advanced Go 2026", "executor_id": "admin_jorge", "channel_id": "#basicos"} -> mock_msg_1
+            [BOT MESSAGE -> #123456]: Class `advanced_go - Advanced Go 2026` created correctly!
+              event: {"kind":"message","channel_id":"123456","content":"Class `advanced_go - Advanced Go 2026` created correctly!"}
+            [line 26] {"type": "expect", "kind": "message", "contains": "created correctly"} PASS
+            [line 28] {"type": "command", "command": "!link_rooms advanced_go #advanced", "executor_id": "admin_jorge", "channel_id": "#basicos"} -> mock_msg_2
+            [BOT MESSAGE -> #123456]: Successfully linked 1 rooms to class `advanced_go`
+              event: {"kind":"message","channel_id":"123456","content":"Successfully linked 1 rooms to class `advanced_go`"}
+            [line 29] {"type": "expect", "kind": "message", "contains": "Successfully linked 1 rooms to class `advanced_go`"} PASS
+            [line 31] {"type": "command", "command": "!link_roles advanced_go 2222222222", "executor_id": "admin_jorge", "channel_id": "#basicos"} -> mock_msg_3
+            [BOT MESSAGE -> #123456]: Successfully linked 1 roles to class `advanced_go`
+              event: {"kind":"message","channel_id":"123456","content":"Successfully linked 1 roles to class `advanced_go`"}
+            [line 32] {"type": "expect", "kind": "message", "contains": "Successfully linked 1 roles to class `advanced_go`"} PASS
+            [line 35] {"type": "command", "command": "!add_problem advanced_go http://leetcode.com/p1 Easy Go - Basics", "executor_id": "mentor_pedro", "channel_id": "#advanced"} -> mock_msg_4
+            [BOT MESSAGE -> #222222]: Problem `Basics` was added correctly to the class `advanced_go`, Problem ID: `1`
+            
+              event: {"kind":"message","channel_id":"222222","content":"Problem `Basics` was added correctly to the class `advanced_go`, Problem ID: `1`\n"}
+            [line 36] {"type": "expect", "kind": "message", "contains": "Problem ID: `1`"} PASS
+            [line 37] {"type": "check", "problem_exists": {"id": 1}} PASS
+            [line 39] {"type": "command", "command": "!add_problem advanced_go http://leetcode.com/p2 Medium Go - Concurrency", "executor_id": "mentor_pedro", "channel_id": "#advanced"} -> mock_msg_5
+            [BOT MESSAGE -> #222222]: Problem `Concurrency` was added correctly to the class `advanced_go`, Problem ID: `2`
+            
+              event: {"kind":"message","channel_id":"222222","content":"Problem `Concurrency` was added correctly to the class `advanced_go`, Problem ID: `2`\n"}
+            [line 40] {"type": "expect", "kind": "message", "contains": "Problem ID: `2`"} PASS
+            [line 42] {"type": "command", "command": "!add_problem advanced_go http://leetcode.com/p3 Hard Go - Generics", "executor_id": "mentor_pedro", "channel_id": "#advanced"} -> mock_msg_6
+            [BOT MESSAGE -> #222222]: Problem `Generics` was added correctly to the class `advanced_go`, Problem ID: `3`
+            
+              event: {"kind":"message","channel_id":"222222","content":"Problem `Generics` was added correctly to the class `advanced_go`, Problem ID: `3`\n"}
+            [line 43] {"type": "expect", "kind": "message", "contains": "Problem ID: `3`"} PASS
+            [line 44] {"type": "check", "problem_exists": {"id": 3}} PASS
+            [line 45] {"type": "check", "not_problem_exists": {"id": 4}} PASS
+            [line 48] {"type": "command", "command": "!list", "executor_id": "student_luis", "channel_id": "#advanced"} -> mock_msg_7
+            [BOT PAGINATION -> #222222]: Pagination embed sent
+              event: {"kind":"pagination","channel_id":"222222","embeds":[{"title":"List of problems for class advanced_go","fields":[{"name":"ID","value":"**Go**\n1\n2\n3"},{"name":"Difficulty / Priority","value":"​\n🟩 / No priority assigned\n🟨 / No priority assigned\n🟥 / No priority assigned"},{"name":"Name","value":"​\n[Basics](http://leetcode.com/p1)\n[Concurrency](http://leetcode.com/p2)\n[Generics](http://leetcode.com/p3)"}]}]}
+            [line 49] {"type": "expect", "kind": "pagination", "contains": ["Basics", "Concurrency", "Generics"]} PASS
+            [line 52] {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#advanced", "ref": "luis_ac"} -> mock_msg_8
+            [BOT REACTION -> msg:mock_msg_8 in #222222]: +[✅ ❌] / -[]
+              event: {"kind":"reaction","channel_id":"222222","target":"mock_msg_8","reactions":["✅","❌"]}
+            [line 53] {"type": "expect", "kind": "reaction", "target": "luis_ac", "reactions": ["✅", "❌"]} -> mock_msg_8 PASS
+            [line 54] {"type": "check", "pending_proposal": {"target": "luis_ac", "user": "student_luis", "problem": 1}} -> mock_msg_8 PASS
+            [line 55] {"type": "check", "not_solved": {"user": "student_luis", "problem": 1}} PASS
+            [line 57] {"type": "reaction", "emoji": "✅", "target": "luis_ac", "executor_id": "mentor_pedro"} -> mock_msg_8
+            [BOT REACTION -> msg:mock_msg_8 in #222222]: +[🎈] / -[✅ ❌]
+              event: {"kind":"reaction","channel_id":"222222","target":"mock_msg_8","reactions":["🎈"],"removed":["✅","❌"]}
+            [line 58] {"type": "expect", "kind": "reaction", "target": "luis_ac", "reactions": ["🎈"], "removed": ["✅", "❌"]} -> mock_msg_8 PASS
+            [line 59] {"type": "check", "solved": {"user": "student_luis", "problem": 1}} FAIL
+            FAILED full_workflow.jsonl:59
+              step:     {"type": "check", "solved": {"user": "student_luis", "problem": 1}}
+              actual:   user student_luis solved problem 1: false
+              events:
+                {"kind":"reaction","channel_id":"222222","target":"mock_msg_8","reactions":["🎈"],"removed":["✅","❌"]}
+            FAIL full_workflow.jsonl
+FAIL
+FAIL	github.com/JorgeIba/Hurion/scenarios	0.020s
+FAIL

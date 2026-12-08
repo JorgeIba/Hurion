@@ -1,0 +1,18 @@
+# AC proposal review: a student proposes an AC with "!ac <id>", mentors resolve it with reactions.
+#
+#   make scenario SCRIPT=scenarios/ac_review.jsonl
+#
+# Uses the class "basics" seeded from scenarios/config.yaml (room #basicos, student role 1111111111).
+
+{"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+{"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+{"type": "setup_alias", "user_id": "4000", "alias": "student_maria"}
+{"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+{"type": "setup_roles", "user_id": "student_luis", "roles": ["1111111111"]}
+{"type": "setup_roles", "user_id": "student_maria", "roles": ["1111111111"]}
+{"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+
+# Problems 1 to 3
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p1 Easy Arrays - Two Sum", "executor_id": "mentor_pedro", "channel_id": "#basicos"}
+{"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p1"}
+{"type": "reaction", "emoji": "✅", "target": "luis_p9", "executor_id": "mentor_pedro"}
