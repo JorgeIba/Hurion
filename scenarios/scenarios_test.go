@@ -21,12 +21,9 @@ func TestMain(m *testing.M) {
 //
 // Exceptions to the repo's "always t.Parallel()" rule, on purpose:
 //   - It reads repo files (scenarios/*.jsonl and scenarios/config.yaml).
-//   - It sets WEB_UI_BASE_URL with t.Setenv so "!score" output is identical everywhere.
-//   - Must not call t.Parallel() (here or in subtests): error-log capture uses a hook on the
-//     global logger.Log, and t.Setenv forbids it anyway.
+//   - Must not call t.Parallel() (here or in subtests): NewMockEnv hooks the global logger.Log
+//     and sets WEB_UI_BASE_URL for the whole process.
 func TestScenarios(t *testing.T) {
-	t.Setenv("WEB_UI_BASE_URL", "http://scenarios.invalid")
-
 	cfg, err := bootstrap.LoadConfig("config.yaml")
 	require.NoError(t, err)
 

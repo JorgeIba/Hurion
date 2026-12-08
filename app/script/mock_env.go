@@ -15,7 +15,11 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-const defaultMockGuildID = "guild_1"
+const (
+	defaultMockGuildID = "guild_1"
+	// mockWebUIBaseURL is pinned so that "!score" output is the same on every machine.
+	mockWebUIBaseURL = "http://scenarios.invalid"
+)
 
 // MockEnvConfig describes an offline environment. It is the single constructor shared by
 // "--mock-discord --script" and the scenarios Go test, so both run the exact same wiring.
@@ -38,15 +42,18 @@ type MockEnv struct {
 	Logs     *LogCapture
 
 	prevHooks logrus.LevelHooks
-	hooked    bool
 }
 
 // NewMockEnv builds the offline environment.
 //
-// The error-log capture is a hook on the process-global logger.Log, so at most one MockEnv
-// may be open at a time and tests that build one must not run in parallel.
+// The error-log capture is a hook on the process-global logger.Log, and WEB_UI_BASE_URL is set
+// for the whole process. So at most one MockEnv may be open at a time, and tests that build one
+// must not run in parallel.
 func NewMockEnv(cfg MockEnvConfig) (*MockEnv, error) {
 	logger.Init()
+	if err := os.Setenv("WEB_UI_BASE_URL", mockWebUIBaseURL); err != nil {
+		return nil, fmt.Errorf("pinning WEB_UI_BASE_URL: %w", err)
+	}
 
 	out := cfg.Out
 	if out == nil {
@@ -95,7 +102,7 @@ func NewMockEnv(cfg MockEnvConfig) (*MockEnv, error) {
 	}
 	env.installLogCapture()
 
-	sender := dispatcher.NewRecordingMessageSender(dispatcher.NewConsoleMessageSenderTo(out), env.Events.Record)
+	sender := dispatcher.NewRecordingMessageSender(dispatcher.NewConsoleMessageSender(out), env.Events.Record)
 	env.Bot = bot.NewBot(svcs, provider, sender, nil /* no interaction responder yet */, bot.BotConfig{
 		TestMode:         cfg.Config.TestMode,
 		WhitelistUserIDs: cfg.Config.WhitelistUserIDs,
@@ -126,17 +133,10 @@ func (e *MockEnv) installLogCapture() {
 	}
 	hooks.Add(e.Logs)
 	e.prevHooks = logger.Log.ReplaceHooks(hooks)
-	e.hooked = true
 }
 
 // Close releases the database and removes the log capture.
 func (e *MockEnv) Close() {
-	if e.hooked {
-		logger.Log.ReplaceHooks(e.prevHooks)
-		e.hooked = false
-	}
-	if e.DB != nil {
-		e.DB.CloseDB()
-		e.DB = nil
-	}
+	logger.Log.ReplaceHooks(e.prevHooks)
+	e.DB.CloseDB()
 }

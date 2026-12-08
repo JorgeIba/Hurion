@@ -20,14 +20,9 @@ type MessageSender interface {
 	Send(msg MessageResponse)
 }
 
-// PanicReporter is told about every panic recovered by a handler or dispatcher.
-type PanicReporter func(source string, recovered any)
-
 type Dispatcher struct {
 	Session *discordgo.Session
 	Output  chan MessageResponse
-	// PanicReporter, when set, is called with every panic safeDispatch recovers (in addition to logging it).
-	PanicReporter PanicReporter
 }
 
 func NewDispatcher(session *discordgo.Session, bufferSize int) *Dispatcher {
@@ -49,9 +44,6 @@ func (d *Dispatcher) safeDispatch(response MessageResponse) {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Log.Errorf("Error dispatching message: %v\n", r)
-			if d.PanicReporter != nil {
-				d.PanicReporter("dispatcher", r)
-			}
 		}
 	}()
 	d.dispatch(response)

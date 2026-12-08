@@ -17,15 +17,15 @@ Both modes execute the instructions sequentially, print the dispatcher outputs, 
 
 Other flags and settings:
 
-* `--config <path>`: config file to load. Resolution order: `--config`, then the `HURION_CONFIG` environment variable, then `config.yaml`. The committed file for scenarios is `scenarios/config.yaml` (fixed fake IDs; never point it at a real server).
+* `--config <path>`: config file to load (default `config.yaml`). The committed file for scenarios is `scenarios/config.yaml` (fixed fake IDs; never point it at a real server).
 * `--seed`: reconcile the config file into the database (classes, rooms, student roles) before running. Scenarios always use it.
 * `--exporter` is ignored in Mock Script Mode (a warning is logged).
 
 Mock Script Mode details that keep runs identical on every machine:
 
 * Logs go to **stderr** without timestamps or colours; `stdout` carries only the step report, so two runs of the same script produce byte-identical `stdout` and `stderr`.
-* `WEB_UI_BASE_URL` is forced to `http://scenarios.invalid` (it changes the `!score` embed). The Make targets also clear `DB_PATH`, otherwise a set `DB_PATH` would make runs stateful.
-* It never needs `config.yaml`, a Discord token, or a `./data` directory.
+* `WEB_UI_BASE_URL` is set to `http://scenarios.invalid` (it changes the `!score` output). The Make targets also clear `DB_PATH`, otherwise a set `DB_PATH` would make runs stateful.
+* It needs no Discord token and no `./data` directory. It needs only the file given by `--config` (`scenarios/config.yaml` for scenarios).
 * `guild_id` falls back to `"guild_1"` when empty.
 
 ---
@@ -49,7 +49,7 @@ make test-docker
 `make scenario` builds with `go build` only (it never runs `go fmt`, so it does not modify your tree) and runs:
 
 ```bash
-DB_PATH= WEB_UI_BASE_URL=http://scenarios.invalid bin/hurion --mock-discord --seed --config scenarios/config.yaml --script <SCRIPT>
+DB_PATH= bin/hurion --mock-discord --seed --config scenarios/config.yaml --script <SCRIPT>
 ```
 
 Extra flags can be appended with `FLAGS="..."`, and `make run-mock` is an alias of `make scenario` (`SCRIPT_PATH`, default `scenarios/full_workflow.jsonl`).
@@ -68,7 +68,7 @@ The **binary** (and `script.ExitCode`) uses:
 
 GNU make turns any failing recipe into `Error N` and exits `2` itself, so through `make` read the real code from the `EXIT <code>` line that `make scenario` prints last (or run `bin/hurion` directly).
 
-On a failing step the runner prints, to `stdout`: the script line and the step JSON, what was expected, what was actually seen, every event of the step as one JSON line, captured error logs, and panics, followed by `FAIL <path>`. An invalid script prints `INVALID <path>:<line>: <reason>`. The first failure stops the script (fail fast).
+On a failing step the runner prints, to `stdout`: the script line and the step JSON, what was actually seen, every event of the step as one JSON line, captured error logs, and panics, followed by `FAIL <path>`. An invalid script prints `INVALID <path>:<line>: <reason>`. The first failure stops the script (fail fast).
 
 ---
 
@@ -104,7 +104,7 @@ Sends a message as a user through the bot's real message pipeline.
 * `command` (required): the raw command. In Mock Script Mode a blank command is invalid.
 * `executor_id` (required): a registered alias (or a registered user ID). **Strict alias enforcement**: unless `executor_name` is given, the executor must be registered with `setup_alias`.
 * `channel_id` (optional): a channel ID or `#alias`. In Mock Script Mode an unregistered `#alias` is an error.
-* `ref` (optional, Mock Script Mode only): a name for the message this command creates, so later steps can point at it. Names use `[A-Za-z0-9_-]`, must be unique, and must not be a reserved keyword (`last_command`, `last_bot_message`, `last_modal`) or look like `mock_msg_N`.
+* `ref` (optional, Mock Script Mode only): a name for the message this command creates, so later steps can point at it. Names must be unique and must not be `last_command`.
 * `roles`: decoded but ignored. Use `setup_roles`.
 
 Every command gets a message ID `mock_msg_N`, counting from 1 in command order.
@@ -123,7 +123,7 @@ A user adds an emoji reaction to a message through the bot's real reaction pipel
 * `last_command`: the most recent command step;
 * a raw `mock_msg_N` that was already issued.
 
-Anything else is an invalid script. `last_bot_message` and `last_modal` are reserved for the fake Discord client and are rejected for now.
+Anything else is an invalid script. Targets for messages the bot sent (`last_bot_message`, `last_modal`) come with the fake Discord client in a later PR.
 
 ### `expect` (Mock Script Mode only)
 Asserts what the bot said during the **most recent `command` or `reaction`** step (its *event window*). Several `expect`/`check` steps may follow one action; setup steps do not reset the window. An `expect` before any action is invalid.
@@ -141,7 +141,7 @@ Asserts what the bot said during the **most recent `command` or `reaction`** ste
 | `kind` | Filter: `message`, `reply`, `embed`, `reaction`, `file`, `pagination` or `confirmation`. |
 | `target` | Filter: only events that reply or react to that message. |
 | `channel_id` | Filter: only events sent to that channel (`#alias` accepted). |
-| `count` | Exactly this many events in the selection (at least 1; use `none` for zero). |
+| `count` | Exactly this many events in the selection (use `none` for zero). |
 | `contains` | String or array. At least one event must contain **every** string (substring of its text). |
 | `not_contains` | String or array. **No** event in the selection may contain any of them. |
 | `reactions` / `removed` | Emojis the event adds / clears; every listed emoji must be present. |
@@ -211,14 +211,10 @@ The console sender prints every dispatched message in a readable form (the `[BOT
 * **File Attachment**: `[BOT FILE -> #123456]: 1 files attached (table.png)`
 * **Confirmation Prompt**: `[BOT CONFIRMATION -> msg:mock_msg_14 in #123456]: ⚠️ WARNING: This will delete class...`
 
-Each step also prints a header such as `[line 25] command "!ac 1" by student_luis in #basicos (ref luis_ac = mock_msg_5)` and, for `expect`/`check`, a `PASS` or `FAIL` suffix. A run ends with `PASS <path> (<n> steps)`.
+Each step also prints a header with the line number and the step JSON, such as `[line 25] {"type": "command", "command": "!ac 1", ...} -> mock_msg_5`. The `-> mock_msg_N` suffix names the message a command created, or the message a step targets. `expect` and `check` headers end with `PASS` or `FAIL`. A run ends with `PASS <path> (<n> steps)`.
 
 ---
 
 ## Current limits
 
-Not scriptable yet (they need the fake Discord client planned in issue #141): slash commands, buttons, modals, autocomplete, attachments, 👍/👎 confirmations end to end (so `!remove_problem` and `!exterminate_class` stop at the confirmation prompt), and reacting to a message the **bot** sent (`last_bot_message`). Output is also not checked against Discord's payload limits yet. See [What cannot be verified offline](../.ai/TESTING.md#what-cannot-be-verified-offline) for what no offline run can prove.
-
-## Library entry point
-
-`script.NewMockEnv(script.MockEnvConfig{Config, Seed, DBPath, Out})` builds the exact same environment the binary uses in Mock Script Mode (in-memory DB, fake provider, bot, runner, event and error-log capture) and is what `scenarios/scenarios_test.go` calls. It hooks the global `logger.Log`, so tests that build one must not run in parallel and must `Close()` it.
+See [What cannot be verified offline](../.ai/TESTING.md#what-cannot-be-verified-offline).

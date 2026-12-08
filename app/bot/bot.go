@@ -24,8 +24,11 @@ type Bot struct {
 	whitelistUsers         map[string]struct{}
 	whitelistRoles         map[string]struct{}
 	guildID                string
-	panicReporter          dispatcher.PanicReporter
+	panicReporter          PanicReporter
 }
+
+// PanicReporter is told about every panic recovered by an event handler.
+type PanicReporter func(source string, recovered any)
 
 type BotConfig struct {
 	TestMode         bool
@@ -34,7 +37,7 @@ type BotConfig struct {
 	GuildID          string
 	// PanicReporter, when set, is told about every panic recovered by an event handler
 	// (in addition to the log entry). Scenario runs use it to fail the step.
-	PanicReporter dispatcher.PanicReporter
+	PanicReporter PanicReporter
 }
 
 // NewBot accepts a nil responder only when no interaction events will be handled.

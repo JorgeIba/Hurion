@@ -120,10 +120,6 @@ func (ur *UserRegistry) Register(alias, id string) {
 	ur.names[id] = alias
 }
 
-// TODO(Optimization): If script execution performance becomes an issue (e.g. processing large files
-// with thousands of commands), we can optimize this by doing a single pre-processing pass over the
-// JSONL file. We would resolve all @aliases in one pass and write the fully-translated commands
-// to a temporary JSONL file, then execute that file directly to avoid loop replacements on the fly.
 func (ur *UserRegistry) TranslateCommand(cmd string) string {
 	words := strings.Fields(cmd)
 	for i, word := range words {
@@ -252,13 +248,7 @@ func (r *Runner) printf(format string, args ...any) {
 func (r *Runner) RunScript(path string) error {
 	steps, err := r.loadScript(path)
 	if err != nil {
-		if invalid, ok := err.(*InvalidScriptError); ok {
-			if invalid.Line > 0 {
-				r.printf("INVALID %s:%d: %s\n", invalid.Path, invalid.Line, invalid.Msg)
-			} else {
-				r.printf("INVALID %s: %s\n", invalid.Path, invalid.Msg)
-			}
-		}
+		r.printf("INVALID %s\n", err)
 		return err
 	}
 
@@ -267,7 +257,10 @@ func (r *Runner) RunScript(path string) error {
 		lastErrorLogs []string                 // error logs of the most recent action step
 	)
 	for _, st := range steps {
-		r.printf("[line %d] %s", st.line, st.describe())
+		r.printf("[line %d] %s", st.line, st.raw)
+		if id := st.msgID + st.targetID; id != "" {
+			r.printf(" -> %s", id)
+		}
 
 		switch st.inst.Type {
 		case InstructionTypeSetupAlias:
@@ -289,7 +282,7 @@ func (r *Runner) RunScript(path string) error {
 
 		case InstructionTypeCommand, InstructionTypeReaction:
 			r.printf("\n")
-			r.resetCaptures()
+			r.collectCaptures() // drop anything recorded outside an action step
 			if st.inst.Type == InstructionTypeCommand {
 				r.executeScriptCommand(st)
 			} else {
@@ -298,29 +291,29 @@ func (r *Runner) RunScript(path string) error {
 			var panics, errorLogs []string
 			window, panics, errorLogs = r.collectCaptures()
 			for _, ev := range window {
-				r.printf("  event: %s\n", marshalEvent(ev))
+				r.printf("  event: %s\n", marshalCompact(ev))
 			}
 			for _, l := range errorLogs {
 				r.printf("  error log: %s\n", l)
 			}
 			if len(panics) > 0 {
-				return r.fail(path, st, "no panic", "recovered panic: "+strings.Join(panics, "; "), window, errorLogs, panics)
+				return r.fail(path, st, "recovered panic: "+strings.Join(panics, "; "), window, errorLogs, panics)
 			}
 			lastErrorLogs = errorLogs
 
 		case InstructionTypeExpect:
-			ok, expected, actual := r.evalExpect(st, window)
+			ok, actual := r.evalExpect(st, window)
 			if !ok {
 				r.printf(" FAIL\n")
-				return r.fail(path, st, expected, actual, window, lastErrorLogs, nil)
+				return r.fail(path, st, actual, window, lastErrorLogs, nil)
 			}
 			r.printf(" PASS\n")
 
 		case InstructionTypeCheck:
-			ok, expected, actual := r.evalCheck(st)
+			ok, actual := r.evalCheck(st)
 			if !ok {
 				r.printf(" FAIL\n")
-				return r.fail(path, st, expected, actual, window, lastErrorLogs, nil)
+				return r.fail(path, st, actual, window, lastErrorLogs, nil)
 			}
 			r.printf(" PASS\n")
 		}
@@ -332,12 +325,11 @@ func (r *Runner) RunScript(path string) error {
 }
 
 // fail prints the failure report and builds the typed error.
-func (r *Runner) fail(path string, st *step, expected, actual string, events []dispatcher.OutputEvent, errorLogs, panics []string) error {
+func (r *Runner) fail(path string, st *step, actual string, events []dispatcher.OutputEvent, errorLogs, panics []string) error {
 	err := &StepFailedError{
 		Path:      path,
 		Line:      st.line,
 		Step:      st.raw,
-		Expected:  expected,
 		Actual:    actual,
 		Events:    events,
 		ErrorLogs: errorLogs,
@@ -346,19 +338,6 @@ func (r *Runner) fail(path string, st *step, expected, actual string, events []d
 	r.printf("%s", err.Report())
 	r.printf("FAIL %s\n", path)
 	return err
-}
-
-// resetCaptures drops anything recorded outside an action step.
-func (r *Runner) resetCaptures() {
-	if r.events != nil {
-		r.events.Drain()
-	}
-	if r.panics != nil {
-		r.panics.Drain()
-	}
-	if r.errorLogs != nil {
-		r.errorLogs.Drain()
-	}
 }
 
 func (r *Runner) collectCaptures() (events []dispatcher.OutputEvent, panics, errorLogs []string) {

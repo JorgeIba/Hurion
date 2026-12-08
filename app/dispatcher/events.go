@@ -1,6 +1,7 @@
 package dispatcher
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/JorgeIba/Hurion/app/common"
@@ -19,26 +20,26 @@ const (
 	EventKindUnknown      = "unknown"
 )
 
-// EventKinds returns every kind an expectation may select on.
-func EventKinds() []string {
-	return []string{
-		EventKindMessage,
-		EventKindReply,
-		EventKindEmbed,
-		EventKindReaction,
-		EventKindFile,
-		EventKindPagination,
-		EventKindConfirmation,
-	}
+// eventKinds maps each MessageType (by index) to its event kind.
+var eventKinds = [...]string{
+	SimpleMessage:       EventKindMessage,
+	ReplyMessage:        EventKindReply,
+	EmbedMessage:        EventKindEmbed,
+	Reaction:            EventKindReaction,
+	FileMessage:         EventKindFile,
+	PaginationEmbed:     EventKindPagination,
+	ConfirmationMessage: EventKindConfirmation,
 }
+
+// EventKinds returns every kind an expectation may select on.
+func EventKinds() []string { return slices.Clone(eventKinds[:]) }
 
 // OutputEvent is one unit of bot output as seen at Hurion's boundary.
 // One event per MessageResponse handed to a MessageSender.
 type OutputEvent struct {
 	Kind             string           `json:"kind"`
 	ChannelID        string           `json:"channel_id,omitempty"`
-	Target           string           `json:"target,omitempty"`     // MessageResponse.ReplyTo: the message the output replies or reacts to
-	MessageID        string           `json:"message_id,omitempty"` // ID of the stored message created (unused until a fake client exists)
+	Target           string           `json:"target,omitempty"` // MessageResponse.ReplyTo: the message the output replies or reacts to
 	Content          string           `json:"content,omitempty"`
 	Embeds           []EventEmbed     `json:"embeds,omitempty"` // Embed (if set) followed by Embeds, in order
 	Components       []EventComponent `json:"components,omitempty"`
@@ -46,10 +47,6 @@ type OutputEvent struct {
 	Removed          []string         `json:"removed,omitempty"`   // cleared (ClearSpecificReactions)
 	Files            []string         `json:"files,omitempty"`     // file names
 	ConfirmationArgs []string         `json:"confirmation_args,omitempty"`
-
-	// Reserved for interaction events.
-	ResponseType string `json:"response_type,omitempty"`
-	Ephemeral    bool   `json:"ephemeral,omitempty"`
 }
 
 // EventEmbed is the comparable subset of a Discord embed.
@@ -75,24 +72,10 @@ type EventComponent struct {
 }
 
 func eventKind(t MessageType) string {
-	switch t {
-	case SimpleMessage:
-		return EventKindMessage
-	case ReplyMessage:
-		return EventKindReply
-	case EmbedMessage:
-		return EventKindEmbed
-	case Reaction:
-		return EventKindReaction
-	case FileMessage:
-		return EventKindFile
-	case PaginationEmbed:
-		return EventKindPagination
-	case ConfirmationMessage:
-		return EventKindConfirmation
-	default:
+	if t < 0 || int(t) >= len(eventKinds) {
 		return EventKindUnknown
 	}
+	return eventKinds[t]
 }
 
 // EventFromMessageResponse is the single rule that folds a MessageResponse into an event.
@@ -104,9 +87,9 @@ func EventFromMessageResponse(msg MessageResponse) OutputEvent {
 		ChannelID:        msg.ChannelID,
 		Target:           msg.ReplyTo,
 		Content:          msg.Content,
-		Reactions:        copyStrings(msg.Reactions),
-		Removed:          copyStrings(msg.ClearSpecificReactions),
-		ConfirmationArgs: copyStrings(msg.ConfirmationArgs),
+		Reactions:        slices.Clone(msg.Reactions),
+		Removed:          slices.Clone(msg.ClearSpecificReactions),
+		ConfirmationArgs: slices.Clone(msg.ConfirmationArgs),
 		Components:       flattenComponents(msg.Components),
 	}
 
@@ -177,30 +160,11 @@ func flattenComponents(components []discordgo.MessageComponent) []EventComponent
 		switch c := component.(type) {
 		case discordgo.ActionsRow:
 			out = append(out, flattenComponents(c.Components)...)
-		case *discordgo.ActionsRow:
-			if c != nil {
-				out = append(out, flattenComponents(c.Components)...)
-			}
 		case discordgo.Button:
 			out = append(out, EventComponent{Type: "button", Label: c.Label, CustomID: c.CustomID, Disabled: c.Disabled})
-		case *discordgo.Button:
-			if c != nil {
-				out = append(out, EventComponent{Type: "button", Label: c.Label, CustomID: c.CustomID, Disabled: c.Disabled})
-			}
 		case discordgo.SelectMenu:
 			out = append(out, EventComponent{Type: "select", Label: c.Placeholder, CustomID: c.CustomID, Disabled: c.Disabled})
-		case *discordgo.SelectMenu:
-			if c != nil {
-				out = append(out, EventComponent{Type: "select", Label: c.Placeholder, CustomID: c.CustomID, Disabled: c.Disabled})
-			}
 		}
 	}
 	return out
-}
-
-func copyStrings(in []string) []string {
-	if len(in) == 0 {
-		return nil
-	}
-	return append([]string(nil), in...)
 }

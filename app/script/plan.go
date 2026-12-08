@@ -15,18 +15,9 @@ import (
 	"github.com/JorgeIba/Hurion/app/dispatcher"
 )
 
-const (
-	targetLastCommand    = "last_command"
-	targetLastBotMessage = "last_bot_message"
-	targetLastModal      = "last_modal"
+const targetLastCommand = "last_command"
 
-	maxScriptLineBytes = 1 << 20
-)
-
-var (
-	refNamePattern   = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	rawMessageTarget = regexp.MustCompile(`^mock_msg_(\d+)$`)
-)
+var rawMessageTarget = regexp.MustCompile(`^mock_msg_(\d+)$`)
 
 // step is one executable script line with everything that depends on earlier lines already resolved.
 type step struct {
@@ -52,7 +43,6 @@ func (r *Runner) loadScript(path string) ([]*step, error) {
 	defer file.Close()
 
 	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 0, 64*1024), maxScriptLineBytes)
 
 	p := &planner{
 		r:          r,
@@ -231,26 +221,14 @@ func (p *planner) planCommand(st *step) string {
 	p.lastCmdID = st.msgID
 	p.sawAction = true
 
-	if inst.Ref != "" {
-		if msg := p.validateRef(inst.Ref); msg != "" {
-			return msg
+	if ref := inst.Ref; ref != "" {
+		if ref == targetLastCommand {
+			return fmt.Sprintf("ref %q is a reserved target keyword", ref)
 		}
-		p.refs[inst.Ref] = st.msgID
-	}
-	return ""
-}
-
-func (p *planner) validateRef(ref string) string {
-	switch {
-	case !refNamePattern.MatchString(ref):
-		return fmt.Sprintf("invalid ref %q: use only letters, digits, '_' and '-'", ref)
-	case ref == targetLastCommand || ref == targetLastBotMessage || ref == targetLastModal:
-		return fmt.Sprintf("ref %q is a reserved target keyword", ref)
-	case rawMessageTarget.MatchString(ref):
-		return fmt.Sprintf("ref %q looks like a raw message ID; choose another name", ref)
-	}
-	if _, exists := p.refs[ref]; exists {
-		return fmt.Sprintf("duplicate ref %q", ref)
+		if _, exists := p.refs[ref]; exists {
+			return fmt.Sprintf("duplicate ref %q", ref)
+		}
+		p.refs[ref] = st.msgID
 	}
 	return ""
 }
@@ -288,8 +266,6 @@ func (p *planner) resolveTarget(target string) (string, string) {
 	switch target {
 	case "":
 		return "", "'target' is required (a ref, last_command or mock_msg_N)"
-	case targetLastBotMessage, targetLastModal:
-		return "", fmt.Sprintf("target %q is not supported yet: it needs the fake Discord client (issue #141, PR 2/3)", target)
 	case targetLastCommand:
 		if p.lastCmdID == "" {
 			return "", "target \"last_command\" used before any command step"
@@ -331,12 +307,6 @@ func (p *planner) planExpect(st *step) string {
 		}
 		st.channelID = channel
 	}
-	if slices.Contains(inst.Contains, "") || slices.Contains(inst.NotContains, "") {
-		return "'contains' and 'not_contains' must not contain empty strings"
-	}
-	if inst.Count != nil && *inst.Count < 1 {
-		return "'count' must be at least 1 (use \"none\": true to expect no output)"
-	}
 
 	hasMatcher := len(inst.Contains) > 0 || len(inst.NotContains) > 0 || inst.Count != nil ||
 		len(inst.Reactions) > 0 || len(inst.Removed) > 0
@@ -374,16 +344,6 @@ func (p *planner) planCheck(st *step) string {
 		return p.planProposal(st, inst.PendingProposal)
 	case inst.NoPendingProposal != nil:
 		return p.planProposal(st, inst.NoPendingProposal)
-	case inst.ProblemExists != nil:
-		return validateProblemID(inst.ProblemExists.ID)
-	default:
-		return validateProblemID(inst.NotProblemExists.ID)
-	}
-}
-
-func validateProblemID(id int64) string {
-	if id < 1 {
-		return "check 'id' must be a positive problem ID"
 	}
 	return ""
 }
@@ -402,9 +362,6 @@ func (p *planner) planUserProblem(st *step, c *UserProblemCheck) string {
 		return msg
 	}
 	st.checkUserID = id
-	if c.Problem < 1 {
-		return "check 'problem' must be a positive problem ID"
-	}
 	return ""
 }
 
@@ -421,104 +378,5 @@ func (p *planner) planProposal(st *step, c *ProposalCheck) string {
 		}
 		st.checkUserID = userID
 	}
-	if c.Problem != nil && *c.Problem < 1 {
-		return "check 'problem' must be a positive problem ID"
-	}
 	return ""
-}
-
-// describe renders the step as one human-readable line (without the "[line N]" prefix).
-func (st *step) describe() string {
-	inst := st.inst
-	switch inst.Type {
-	case InstructionTypeSetupAlias:
-		return fmt.Sprintf("setup_alias %s = %s", inst.Alias, inst.UserID)
-	case InstructionTypeSetupRoles:
-		return fmt.Sprintf("setup_roles %s roles=%v", inst.UserID, inst.Roles)
-	case InstructionTypeSetupChannel:
-		return fmt.Sprintf("setup_channel #%s = %s", inst.Alias, inst.ChannelID)
-	case InstructionTypeCommand:
-		ref := st.msgID
-		if inst.Ref != "" {
-			ref = "ref " + inst.Ref + " = " + st.msgID
-		}
-		return fmt.Sprintf("command %q by %s in %s (%s)", inst.Command, inst.ExecutorID, st.channelOrNone(), ref)
-	case InstructionTypeReaction:
-		return fmt.Sprintf("reaction %s by %s on %s (%s)", inst.Emoji, inst.ExecutorID, inst.Target, st.targetID)
-	case InstructionTypeExpect:
-		return "expect " + st.describeExpect()
-	case InstructionTypeCheck:
-		return "check " + st.describeCheck()
-	}
-	return inst.Type
-}
-
-func (st *step) channelOrNone() string {
-	if st.inst.ChannelID == "" {
-		return "(no channel)"
-	}
-	return st.inst.ChannelID
-}
-
-func (st *step) describeExpect() string {
-	inst := st.inst
-	var parts []string
-	if inst.None {
-		parts = append(parts, "none")
-	}
-	if inst.Kind != "" {
-		parts = append(parts, "kind="+inst.Kind)
-	}
-	if inst.Target != "" {
-		parts = append(parts, fmt.Sprintf("target=%s(%s)", inst.Target, st.targetID))
-	}
-	if inst.ChannelID != "" {
-		parts = append(parts, "channel_id="+inst.ChannelID)
-	}
-	if inst.Count != nil {
-		parts = append(parts, "count="+strconv.Itoa(*inst.Count))
-	}
-	if len(inst.Contains) > 0 {
-		parts = append(parts, fmt.Sprintf("contains=%q", []string(inst.Contains)))
-	}
-	if len(inst.NotContains) > 0 {
-		parts = append(parts, fmt.Sprintf("not_contains=%q", []string(inst.NotContains)))
-	}
-	if len(inst.Reactions) > 0 {
-		parts = append(parts, fmt.Sprintf("reactions=%v", inst.Reactions))
-	}
-	if len(inst.Removed) > 0 {
-		parts = append(parts, fmt.Sprintf("removed=%v", inst.Removed))
-	}
-	return strings.Join(parts, " ")
-}
-
-func (st *step) describeCheck() string {
-	inst := st.inst
-	switch {
-	case inst.Solved != nil:
-		return fmt.Sprintf("solved user=%s problem=%d", inst.Solved.User, inst.Solved.Problem)
-	case inst.NotSolved != nil:
-		return fmt.Sprintf("not_solved user=%s problem=%d", inst.NotSolved.User, inst.NotSolved.Problem)
-	case inst.PendingProposal != nil:
-		return "pending_proposal " + describeProposal(inst.PendingProposal, st.targetID)
-	case inst.NoPendingProposal != nil:
-		return "no_pending_proposal " + describeProposal(inst.NoPendingProposal, st.targetID)
-	case inst.ProblemExists != nil:
-		return fmt.Sprintf("problem_exists id=%d", inst.ProblemExists.ID)
-	case inst.NotProblemExists != nil:
-		return fmt.Sprintf("not_problem_exists id=%d", inst.NotProblemExists.ID)
-	}
-	return ""
-}
-
-func describeProposal(c *ProposalCheck, targetID string) string {
-	s := fmt.Sprintf("target=%s(%s)", c.Target, targetID)
-	if c.User != "" {
-		s += " user=" + c.User
-	}
-	if c.Problem != nil {
-		s += fmt.Sprintf(" problem=%d", *c.Problem)
-	}
-	return s
 }

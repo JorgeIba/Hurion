@@ -63,3 +63,6 @@
 {"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_again"}
 {"type": "expect", "kind": "message", "contains": "has already solved problem `1`"}
 {"type": "check", "no_pending_proposal": {"target": "luis_again"}}
+
+# 8. A raw message ID also works as a target. Prefer "ref": inserting a command earlier shifts raw IDs.
+{"type": "check", "no_pending_proposal": {"target": "mock_msg_4"}}

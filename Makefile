@@ -10,8 +10,8 @@ TEST_FLAGS?=-race
 SCRIPT?=
 SCENARIO_CONFIG?=scenarios/config.yaml
 SCENARIO_FLAGS?=--mock-discord --seed --config $(SCENARIO_CONFIG)
-# Pin the environment that would change scenario output; an empty DB_PATH selects an in-memory database.
-SCENARIO_ENV=DB_PATH= WEB_UI_BASE_URL=http://scenarios.invalid
+# An empty DB_PATH selects an in-memory database, so a DB_PATH in your shell cannot make runs stateful.
+SCENARIO_ENV=DB_PATH=
 
 # Docker variants run the same make targets in a Go image (no local Go toolchain needed)
 DOCKER_GO_IMAGE?=golang:1.27

@@ -30,7 +30,7 @@ make run
 make run FLAGS="--seed"
 ```
 
-The database defaults to `./data/db.sqlite`; Hurion creates the database schema on startup. Use `--config <path>` (or `HURION_CONFIG`) to load a config file other than `config.yaml`. Offline mock runs never use this database; see the [Script Runner Guide](SCRIPT_RUNNER.md). The live bot needs `guild_id` to register slash commands. See [Configuration Reference](CONFIGURATION.md) for the full `config.yaml` and environment variable details.
+The database defaults to `./data/db.sqlite`; Hurion creates the database schema on startup. Use `--config <path>` to load a config file other than `config.yaml`. Offline mock runs never use this database; see the [Script Runner Guide](SCRIPT_RUNNER.md). The live bot needs `guild_id` to register slash commands. See [Configuration Reference](CONFIGURATION.md) for the full `config.yaml` and environment variable details.
 
 ## Run the bot with the exporter
 

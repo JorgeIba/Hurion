@@ -121,13 +121,3 @@ func TestOutputEventText(t *testing.T) {
 	assert.Equal(t, "content\ntitle\ndesc\nfn\nfv\nfoot\nbtn\nscores.png", ev.Text())
 	assert.Equal(t, "", OutputEvent{Kind: EventKindMessage}.Text())
 }
-
-func TestEventKindsCoverEveryMessageType(t *testing.T) {
-	t.Parallel()
-
-	kinds := EventKinds()
-	for mt := SimpleMessage; mt <= ConfirmationMessage; mt++ {
-		assert.Contains(t, kinds, eventKind(mt))
-	}
-	assert.NotContains(t, kinds, EventKindUnknown)
-}

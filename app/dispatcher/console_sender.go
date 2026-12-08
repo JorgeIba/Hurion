@@ -3,32 +3,23 @@ package dispatcher
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/JorgeIba/Hurion/app/logger"
 )
 
 // ConsoleMessageSender is used in offline and script modes to prevent
-// sending messages to the real Discord API. It prints outputs to stdout by default.
+// sending messages to the real Discord API. It prints outputs to the given writer.
 type ConsoleMessageSender struct {
 	out io.Writer
 }
 
-func NewConsoleMessageSender() *ConsoleMessageSender {
-	return &ConsoleMessageSender{out: os.Stdout}
-}
-
-// NewConsoleMessageSenderTo prints to w instead of stdout.
-func NewConsoleMessageSenderTo(w io.Writer) *ConsoleMessageSender {
-	return &ConsoleMessageSender{out: w}
+func NewConsoleMessageSender(out io.Writer) *ConsoleMessageSender {
+	return &ConsoleMessageSender{out: out}
 }
 
 func (c *ConsoleMessageSender) Send(msg MessageResponse) {
 	out := c.out
-	if out == nil {
-		out = os.Stdout
-	}
 	switch msg.Type {
 	case SimpleMessage:
 		fmt.Fprintf(out, "[BOT MESSAGE -> #%s]: %s\n", msg.ChannelID, msg.Content)

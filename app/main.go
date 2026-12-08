@@ -25,9 +25,6 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// scenarioWebUIBaseURL is pinned in Mock Script Mode so that "!score" output is identical on every machine.
-const scenarioWebUIBaseURL = "http://scenarios.invalid"
-
 func main() {
 	// os.Exit would skip deferred cleanup, so everything lives in run().
 	os.Exit(run())
@@ -41,7 +38,7 @@ func run() int {
 	mockDiscordFlag := flag.Bool("mock-discord", false, "Use local mock providers instead of real Discord APIs")
 	scriptFlag := flag.String("script", "", "Path to JSONL script file to run")
 	exporterFlag := flag.Bool("exporter", false, "Enable automatic background scoreboard JSON exporting")
-	configFlag := flag.String("config", "", "Path to the config file (default: $HURION_CONFIG, then config.yaml)")
+	configFlag := flag.String("config", "", "Path to the config file (default: config.yaml)")
 	flag.Parse()
 
 	// 2. Hydrate the RunConfig
@@ -54,7 +51,7 @@ func run() int {
 	}
 
 	// 3. Shared Setup (Config, DB, Services)
-	cfg, err := bootstrap.LoadConfig(bootstrap.ResolveConfigPath(*configFlag, os.Getenv))
+	cfg, err := bootstrap.LoadConfig(*configFlag)
 	if err != nil {
 		log.Fatalf("Failed to load configuration: %v", err)
 	}
@@ -94,7 +91,7 @@ func run() int {
 	// 6. Determine Message Sender (Console vs Discord)
 	var sender dispatcher.MessageSender
 	if runCfg.UsesConsoleSender() {
-		sender = dispatcher.NewConsoleMessageSender()
+		sender = dispatcher.NewConsoleMessageSender(os.Stdout)
 	} else {
 		realSender := dispatcher.NewDispatcher(session, 5)
 		realSender.Start()
@@ -222,11 +219,6 @@ func runMockScript(cfg bootstrap.Config, runCfg bootstrap.RunConfig, seed, expor
 	if exporter {
 		logger.Log.Warn("--exporter is ignored in Mock Script Mode")
 	}
-	// Pin the one environment variable that changes "!score" output.
-	if err := os.Setenv("WEB_UI_BASE_URL", scenarioWebUIBaseURL); err != nil {
-		log.Fatalf("Failed to pin WEB_UI_BASE_URL: %v", err)
-	}
-
 	// DB_PATH empty (the default) selects a private in-memory database, so runs never touch ./data.
 	env, err := script.NewMockEnv(script.MockEnvConfig{
 		Config: cfg,

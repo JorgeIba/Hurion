@@ -2,6 +2,7 @@ package bot
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -22,13 +23,7 @@ func buildGeneralHelpMessage() *discordgo.MessageEmbed {
 	adminCommands := []string{}
 
 	// Commands is a map: walk it in Command (declaration) order so the listing is stable.
-	keys := make([]Command, 0, len(Commands))
-	for cmd := range Commands {
-		keys = append(keys, cmd)
-	}
-	slices.Sort(keys)
-
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(Commands)) {
 		data := Commands[key]
 		cmdEntry := fmt.Sprintf("• `%s` - %s", data.Cmd, data.Description)
 

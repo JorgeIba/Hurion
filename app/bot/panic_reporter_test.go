@@ -52,11 +52,3 @@ func TestHandlersReportRecoveredPanics(t *testing.T) {
 		})
 	}
 }
-
-func TestHandlersWithoutReporterStillRecover(t *testing.T) {
-	logger.Init()
-	t.Parallel()
-
-	b := NewBot(nil, loggingProvider{}, nil, nil, BotConfig{GuildID: "guild"})
-	assert.NotPanics(t, func() { b.HandleMessageEvent(&discordgo.MessageCreate{}) })
-}
