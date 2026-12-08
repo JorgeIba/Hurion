@@ -73,6 +73,8 @@ A `JudgeRegistry` holds the registered judges in registration order and maps a p
 
 Problem matching is derived from problem URLs. Each judge's parser turns a stored `problems.url` into a canonical key (Codeforces: `<contestId>/<INDEX>`, such as `1520/B`), and the same key format is produced for each submission. The `problems` table does not change.
 
+Problem indexes may start with a digit: problem 921 has index `03`. The key is `<contestId>/<INDEX>` with the index uppercased, and index characters are `[A-Za-z0-9]`, 1-4 long. This differs from the original stage 1 plan, whose rule required a leading letter.
+
 ### Codeforces data source
 
 Sync reads the user's whole history with one `user.status?handle=<h>` call and filters it locally against the URLs of the candidate problems. A submission with `verdict == "OK"` is an AC; practice, virtual, and contest submissions all count. `user.info` resolves a handle and returns its canonical casing.
