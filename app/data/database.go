@@ -56,8 +56,11 @@ func init() {
 	registerOnce.Do(func() {
 		sql.Register("sqlite3_with_hook", &sqlite3.SQLiteDriver{
 			ConnectHook: func(conn *sqlite3.SQLiteConn) error {
-				conn.RegisterUpdateHook(func(int, string, string, int64) {
-					notifyDataChanged()
+				conn.RegisterUpdateHook(func(_ int, _ string, table string, _ int64) {
+					// PR notification state is not scoreboard data; polling must not trigger exports.
+					if table != "github_pull_requests" && table != "github_repo_polls" {
+						notifyDataChanged()
+					}
 				})
 				return nil
 			},

@@ -1122,3 +1122,92 @@ func (db *DB) GetACValidationData(targets []ACKey) (map[ACKey]ACValidationData, 
 	}
 	return validationDataByAC, nil
 }
+
+func (db *DB) GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, error) {
+	query := `
+		SELECT repo, pr_number, state, channel_id, message_id, thread_id, updated_at
+		FROM github_pull_requests
+		WHERE repo = ?
+		ORDER BY pr_number
+	`
+	rows, err := db.conn.Query(query, repo)
+	if err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("could not get pull requests for repo %s", repo), err)
+	}
+	defer rows.Close()
+
+	var prs []GitHubPullRequest
+	for rows.Next() {
+		var pr GitHubPullRequest
+		if err := rows.Scan(&pr.Repo, &pr.PRNumber, &pr.State, &pr.ChannelID, &pr.MessageID, &pr.ThreadID, &pr.UpdatedAt); err != nil {
+			return nil, dataerr.NewQueryError(fmt.Sprintf("could not scan pull request for repo %s", repo), err)
+		}
+		prs = append(prs, pr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("error iterating pull requests for repo %s", repo), err)
+	}
+	return prs, nil
+}
+
+// GetGitHubRepoPolledAt reports when the repo's polls were last marked; false means it was never baselined.
+func (db *DB) GetGitHubRepoPolledAt(repo string) (time.Time, bool, error) {
+	var polledAt time.Time
+	err := db.conn.QueryRow(`SELECT polled_at FROM github_repo_polls WHERE repo = ?`, repo).Scan(&polledAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, dataerr.NewQueryError(fmt.Sprintf("could not get poll marker for repo %s", repo), err)
+	}
+	return polledAt, true, nil
+}
+
+// UpsertGitHubPullRequests writes all rows in one transaction.
+func (db *DB) UpsertGitHubPullRequests(rows []GitHubPullRequest) error {
+	return db.saveGitHubPoll("", time.Time{}, rows)
+}
+
+// MarkGitHubRepoPolled writes the rows and the repo's poll marker in one transaction,
+// so a baseline is either fully recorded or not at all.
+func (db *DB) MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []GitHubPullRequest) error {
+	return db.saveGitHubPoll(repo, polledAt, rows)
+}
+
+// saveGitHubPoll upserts rows and, when repo is set, the repo's poll marker.
+func (db *DB) saveGitHubPoll(repo string, polledAt time.Time, rows []GitHubPullRequest) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return dataerr.NewQueryError("could not begin pull request upsert", err)
+	}
+	defer tx.Rollback()
+
+	query := `
+		INSERT INTO github_pull_requests (repo, pr_number, state, channel_id, message_id, thread_id, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(repo, pr_number) DO UPDATE SET
+			state = excluded.state,
+			channel_id = excluded.channel_id,
+			message_id = excluded.message_id,
+			thread_id = excluded.thread_id,
+			updated_at = excluded.updated_at
+	`
+	for _, pr := range rows {
+		if _, err := tx.Exec(query, pr.Repo, pr.PRNumber, pr.State, pr.ChannelID, pr.MessageID, pr.ThreadID, pr.UpdatedAt.UTC()); err != nil {
+			return dataerr.NewQueryError(fmt.Sprintf("could not upsert pull request %s#%d", pr.Repo, pr.PRNumber), err)
+		}
+	}
+	if repo != "" {
+		marker := `
+			INSERT INTO github_repo_polls (repo, polled_at) VALUES (?, ?)
+			ON CONFLICT(repo) DO UPDATE SET polled_at = excluded.polled_at
+		`
+		if _, err := tx.Exec(marker, repo, polledAt.UTC()); err != nil {
+			return dataerr.NewQueryError(fmt.Sprintf("could not mark repo %s as polled", repo), err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return dataerr.NewQueryError("could not commit pull request upsert", err)
+	}
+	return nil
+}

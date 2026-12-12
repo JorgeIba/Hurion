@@ -1,5 +1,7 @@
 package data
 
+import "time"
+
 type QueryDatastore interface {
 	GetProblemsByClass(classID int64) ([]Problem, error)
 	GetAllSolvedProblemsByClass(classID int64) (map[User][]SolvedProblem, error)
@@ -22,6 +24,8 @@ type QueryDatastore interface {
 	GetAllClasses() ([]Class, error)
 	HasUserSolvedProblem(userID string, problemID int64) (bool, error)
 	GetACValidationData(targets []ACKey) (map[ACKey]ACValidationData, error)
+	GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, error)
+	GetGitHubRepoPolledAt(repo string) (time.Time, bool, error)
 }
 
 type UpdateDataStore interface {
@@ -45,6 +49,8 @@ type UpdateDataStore interface {
 	ReplaceProblemByProblemID(problemID int64, problem Problem) error
 	PatchProblemByProblemID(problemID int64, patch ProblemPatch) error
 	ExterminateUser(userID string) error
+	UpsertGitHubPullRequests(rows []GitHubPullRequest) error
+	MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []GitHubPullRequest) error
 }
 
 //go:generate go tool mockgen -destination=mock_data/mock_datastore.go -package=mock_data . DataStore

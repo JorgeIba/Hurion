@@ -52,3 +52,20 @@ CREATE TABLE IF NOT EXISTS pending_confirmations (
     FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, problem_id)
 );
+
+CREATE TABLE IF NOT EXISTS github_pull_requests (
+    repo TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    state TEXT NOT NULL,            -- open | draft | merged | closed
+    channel_id TEXT,
+    message_id TEXT,                -- NULL = recorded at baseline, never posted
+    thread_id TEXT,
+    updated_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (repo, pr_number)
+);
+
+-- A row means the repo's first poll (baseline) was saved.
+CREATE TABLE IF NOT EXISTS github_repo_polls (
+    repo TEXT PRIMARY KEY,
+    polled_at TIMESTAMP NOT NULL
+);
