@@ -17,7 +17,8 @@ import (
 )
 
 // pullRequestSinceMargin re-fetches PRs updated shortly before the last poll, to cover
-// clock skew between the bot and GitHub and GitHub's eventual consistency.
+// clock skew between the bot and GitHub and GitHub's eventual consistency. It assumes
+// the server clock is roughly synced with GitHub's (NTP); more skew can miss PRs.
 // Re-fetched PRs that did not change produce no events.
 const pullRequestSinceMargin = 5 * time.Minute
 

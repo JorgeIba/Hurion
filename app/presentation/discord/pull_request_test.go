@@ -88,7 +88,30 @@ func TestPullRequestThreadName(t *testing.T) {
 
 func TestBuildPullRequestMergedMessage(t *testing.T) {
 	t.Parallel()
-	msg := BuildPullRequestMergedMessage("bob", "main")
-	assert.Equal(t, "✅ Merged by @bob into `main`", msg.Content)
-	assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}, msg.AllowedMentions)
+	tests := []struct {
+		name     string
+		mergedBy string
+		baseRef  string
+		want     string
+	}{
+		{name: "names the merger", mergedBy: "bob", baseRef: "main", want: "✅ Merged by @bob into `main`"},
+		{name: "omits an unknown merger", baseRef: "main", want: "✅ Merged into `main`"},
+		{name: "backticks in the ref cannot close the code span", mergedBy: "bob", baseRef: "a`b", want: "✅ Merged by @bob into `a'b`"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			msg := BuildPullRequestMergedMessage(tt.mergedBy, tt.baseRef)
+			assert.Equal(t, tt.want, msg.Content)
+			assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}, msg.AllowedMentions)
+		})
+	}
+}
+
+func TestBuildPullRequestEmbedEscapesBackticksInRefs(t *testing.T) {
+	t.Parallel()
+	pr := testPR
+	pr.HeadRef, pr.BaseRef = "fix`x", "ma`in"
+	embed := BuildPullRequestEmbed(pr, github.PullRequestDetails{}, false)
+	assert.Equal(t, "`fix'x` → `ma'in`", embed.Fields[0].Value)
 }

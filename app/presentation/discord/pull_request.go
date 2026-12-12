@@ -36,7 +36,7 @@ func BuildPullRequestEmbed(pr github.PullRequest, details github.PullRequestDeta
 		color = pullRequestMergedColor
 	}
 	fields := []*discordgo.MessageEmbedField{
-		{Name: "Branch", Value: fmt.Sprintf("`%s` → `%s`", pr.HeadRef, pr.BaseRef), Inline: true},
+		{Name: "Branch", Value: fmt.Sprintf("`%s` → `%s`", codeSafe(pr.HeadRef), codeSafe(pr.BaseRef)), Inline: true},
 		{Name: "Changes", Value: fmt.Sprintf("+%d −%d", details.Additions, details.Deletions), Inline: true},
 	}
 	if len(pr.Labels) > 0 {
@@ -58,10 +58,19 @@ func PullRequestThreadName(pr github.PullRequest) string {
 
 // BuildPullRequestMergedMessage is posted in the PR's thread. The login is plain text, so nobody is pinged.
 func BuildPullRequestMergedMessage(mergedBy, baseRef string) *discordgo.MessageSend {
+	content := fmt.Sprintf("✅ Merged into `%s`", codeSafe(baseRef))
+	if mergedBy != "" {
+		content = fmt.Sprintf("✅ Merged by @%s into `%s`", mergedBy, codeSafe(baseRef))
+	}
 	return &discordgo.MessageSend{
-		Content:         fmt.Sprintf("✅ Merged by @%s into `%s`", mergedBy, baseRef),
+		Content:         content,
 		AllowedMentions: &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}},
 	}
+}
+
+// codeSafe keeps a git ref (which may contain backticks) from closing its inline code span.
+func codeSafe(ref string) string {
+	return strings.ReplaceAll(ref, "`", "'")
 }
 
 func truncateRunes(s string, n int) string {
