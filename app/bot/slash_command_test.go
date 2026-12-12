@@ -25,9 +25,10 @@ func (fake *fakeApplicationCommandCreator) ApplicationCommandCreate(appID, guild
 func TestUpsertSlashCommands(t *testing.T) {
 	api := &fakeApplicationCommandCreator{}
 	require.NoError(t, upsertSlashCommands(api, " app ", "guild"))
-	require.Len(t, api.commands, 2)
+	require.Len(t, api.commands, 3)
 	assert.Equal(t, "problem", api.commands[0].Name)
 	assert.Equal(t, "ac", api.commands[1].Name)
+	assert.Equal(t, "github", api.commands[2].Name)
 	assert.Equal(t, "app", api.applicationID)
 	assert.Equal(t, "guild", api.guildID)
 }

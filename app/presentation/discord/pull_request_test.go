@@ -24,7 +24,7 @@ var testPR = github.PullRequest{
 
 func TestBuildPullRequestAnnouncement(t *testing.T) {
 	t.Parallel()
-	msg := BuildPullRequestAnnouncement("role1", testPR, github.PullRequestDetails{Additions: 12, Deletions: 3})
+	msg := BuildPullRequestAnnouncement("role1", testPR, github.PullRequestDetails{Additions: 12, Deletions: 3}, nil, nil)
 
 	assert.Equal(t, "<@&role1>", msg.Content)
 	assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Roles: []string{"role1"}}, msg.AllowedMentions)
@@ -114,4 +114,23 @@ func TestBuildPullRequestEmbedEscapesBackticksInRefs(t *testing.T) {
 	pr.HeadRef, pr.BaseRef = "fix`x", "ma`in"
 	embed := BuildPullRequestEmbed(pr, github.PullRequestDetails{}, false)
 	assert.Equal(t, "`fix'x` → `ma'in`", embed.Fields[0].Value)
+}
+
+func TestReviewRequestMentions(t *testing.T) {
+	t.Parallel()
+	userIDs := map[string]string{"bob": "111", "dave": "222"}
+	reviewers := []string{"Bob", "carol", "o/mentors"}
+	wantLine := "👀 Review requested: <@111>, carol, o/mentors"
+
+	announcement := BuildPullRequestAnnouncement("role1", testPR, github.PullRequestDetails{}, reviewers, userIDs)
+	assert.Equal(t, "<@&role1>\n"+wantLine, announcement.Content)
+	assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Roles: []string{"role1"}, Users: []string{"111"}}, announcement.AllowedMentions)
+
+	thread := BuildReviewRequestedMessage(reviewers, userIDs)
+	assert.Equal(t, wantLine, thread.Content)
+	assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Users: []string{"111"}}, thread.AllowedMentions)
+
+	unlinked := BuildReviewRequestedMessage([]string{"carol"}, nil)
+	assert.Equal(t, "👀 Review requested: carol", unlinked.Content)
+	assert.Empty(t, unlinked.AllowedMentions.Users, "nobody is pinged")
 }

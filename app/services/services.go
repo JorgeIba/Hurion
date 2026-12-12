@@ -12,6 +12,7 @@ type Services struct {
 	Problem    ProblemService
 	Solution   *SolutionService
 	Score      *ScoreService
+	GitHub     *GitHubIdentityService
 }
 
 // NewServices creates a new Services instance with all service dependencies
@@ -48,5 +49,6 @@ func NewServices(datastore data.DataStore, auth Authorizer) *Services {
 		Problem:    problemService,
 		Solution:   solutionService,
 		Score:      scoreService,
+		GitHub:     &GitHubIdentityService{Authorizer: auth, Datastore: datastore},
 	}
 }

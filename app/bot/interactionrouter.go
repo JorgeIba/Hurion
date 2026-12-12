@@ -80,6 +80,17 @@ var interactionCommandMap = map[string]map[string]InteractionRouter{
 			c.ProblemController.HandleAddProblemInteraction(c.Interaction)
 		},
 	},
+	discordcommands.GitHubCommandName: {
+		discordcommands.GitHubLinkCommandName: func(c *context.InteractionContext) {
+			c.GitHubController.HandleLinkInteraction(c.Interaction)
+		},
+		discordcommands.GitHubUnlinkCommandName: func(c *context.InteractionContext) {
+			c.GitHubController.HandleUnlinkInteraction(c.Interaction)
+		},
+		discordcommands.GitHubWhoamiCommandName: func(c *context.InteractionContext) {
+			c.GitHubController.HandleWhoamiInteraction(c.Interaction)
+		},
+	},
 }
 
 var interactionModalMap = map[discordcommands.Action]InteractionRouter{

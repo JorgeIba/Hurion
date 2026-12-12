@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/JorgeIba/Hurion/app/customerr/dataerr"
@@ -57,8 +58,8 @@ func init() {
 		sql.Register("sqlite3_with_hook", &sqlite3.SQLiteDriver{
 			ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 				conn.RegisterUpdateHook(func(_ int, _ string, table string, _ int64) {
-					// PR notification state is not scoreboard data; polling must not trigger exports.
-					if table != "github_pull_requests" && table != "github_repo_polls" {
+					// GitHub tables (PR notification state, identities) are not scoreboard data; polling must not trigger exports.
+					if !strings.HasPrefix(table, "github_") {
 						notifyDataChanged()
 					}
 				})

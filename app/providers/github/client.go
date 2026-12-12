@@ -41,6 +41,9 @@ type PullRequest struct {
 	HeadRef         string
 	BaseRef         string
 	Labels          []string
+	// RequestedReviewers are user logins; RequestedTeams are team slugs of the repo's org.
+	RequestedReviewers []string
+	RequestedTeams     []string
 }
 
 type apiPullRequest struct {
@@ -65,6 +68,12 @@ type apiPullRequest struct {
 	Labels []struct {
 		Name string `json:"name"`
 	} `json:"labels"`
+	RequestedReviewers []struct {
+		Login string `json:"login"`
+	} `json:"requested_reviewers"`
+	RequestedTeams []struct {
+		Slug string `json:"slug"`
+	} `json:"requested_teams"`
 }
 
 type Client struct {
@@ -194,6 +203,13 @@ func (c *Client) fetchPage(ctx context.Context, url, etag string) (page []PullRe
 		for j, label := range pr.Labels {
 			labels[j] = label.Name
 		}
+		var reviewers, teams []string
+		for _, r := range pr.RequestedReviewers {
+			reviewers = append(reviewers, r.Login)
+		}
+		for _, team := range pr.RequestedTeams {
+			teams = append(teams, team.Slug)
+		}
 		page[i] = PullRequest{
 			Number:          pr.Number,
 			Title:           pr.Title,
@@ -208,6 +224,9 @@ func (c *Client) fetchPage(ctx context.Context, url, etag string) (page []PullRe
 			HeadRef:         pr.Head.Ref,
 			BaseRef:         pr.Base.Ref,
 			Labels:          labels,
+
+			RequestedReviewers: reviewers,
+			RequestedTeams:     teams,
 		}
 	}
 	if m := nextLinkPattern.FindStringSubmatch(resp.Header.Get("Link")); m != nil {

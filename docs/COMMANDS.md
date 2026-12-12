@@ -24,6 +24,9 @@ Available to all users.
 | `!classes_of` | `!classes_of <@user>` | Show all classes a specific user has access to. | No |
 | `!get_roles` | `!get_roles [class_code]` | Show linked Discord roles. Inferred from channel if missing. | No |
 | `!get_channels` | `!get_channels [class_code]` | Show linked Discord channels. Inferred from channel if missing. | No |
+| `/github link` | `/github link login:<github_login> [user:<user>]` | Link your GitHub login so pull request review requests ping you. Replaces your old login. A login linked to another user is rejected; ask an admin. Only admins may set `user` or take over a linked login. Reply is private. | No |
+| `/github unlink` | `/github unlink [user:<user>]` | Remove your GitHub link. Only admins may set `user`. Reply is private. | No |
+| `/github whoami` | `/github whoami` | Show your linked GitHub login. Reply is private. | No |
 
 ---
 

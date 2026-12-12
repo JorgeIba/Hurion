@@ -202,3 +202,84 @@ func TestDiffPullRequestsKeepsPostedIDs(t *testing.T) {
 	assert.Empty(t, rows)
 	assert.Equal(t, []PullRequestEvent{{Kind: PullRequestMergedEvent, PullRequest: github.PullRequest{Number: 1, State: "closed", MergedAt: &merged, UpdatedAt: merged}, Row: want}}, events)
 }
+
+func TestDiffPullRequestsReviewers(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	t1 := t0.Add(time.Hour)
+	msg := "msg"
+	pr := func(state string, merged bool) github.PullRequest {
+		p := github.PullRequest{Number: 1, State: state, UpdatedAt: t1, RequestedReviewers: []string{"Bob", "carol"}, RequestedTeams: []string{"mentors"}}
+		if merged {
+			p.MergedAt = &t1
+		}
+		return p
+	}
+	posted := func(pinged ...string) []data.GitHubPullRequest {
+		return []data.GitHubPullRequest{{Repo: "o/r", PRNumber: 1, State: PullRequestOpen, MessageID: &msg, UpdatedAt: t0, PingedReviewers: pinged}}
+	}
+	type event struct {
+		Kind      PullRequestEventKind
+		Reviewers []string
+		Pinged    []string
+	}
+
+	tests := []struct {
+		name       string
+		baseline   bool
+		stored     []data.GitHubPullRequest
+		fetched    github.PullRequest
+		wantEvents []event
+		wantPinged []string // PingedReviewers of the event-less row, if any
+	}{
+		{
+			name:       "a new PR is announced with its reviewers and teams",
+			fetched:    pr("open", false),
+			wantEvents: []event{{PullRequestAnnounce, []string{"Bob", "carol", "o/mentors"}, []string{"Bob", "carol", "o/mentors"}}},
+		},
+		{
+			name:       "only reviewers not yet pinged are requested on a posted PR",
+			stored:     posted("bob", "o/mentors"),
+			fetched:    pr("open", false),
+			wantEvents: []event{{PullRequestReviewRequested, []string{"carol"}, []string{"bob", "o/mentors", "carol"}}},
+		},
+		{
+			name:       "already pinged reviewers are not pinged again",
+			stored:     posted("Bob", "carol", "o/mentors"),
+			fetched:    pr("open", false),
+			wantPinged: []string{"Bob", "carol", "o/mentors"},
+		},
+		{
+			name:     "baseline pings nobody",
+			baseline: true,
+			fetched:  pr("open", false),
+		},
+		{
+			name:       "a merged PR pings nobody",
+			stored:     posted(),
+			fetched:    pr("closed", true),
+			wantEvents: []event{{PullRequestMergedEvent, nil, nil}},
+		},
+		{
+			name:       "a PR opened and merged between polls is announced without reviewers",
+			fetched:    pr("closed", true),
+			wantEvents: []event{{PullRequestAnnounce, nil, nil}, {PullRequestMergedEvent, nil, nil}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			events, rows := DiffPullRequests("o/r", tt.baseline, tt.stored, []github.PullRequest{tt.fetched}, nil)
+
+			var got []event
+			for _, e := range events {
+				got = append(got, event{e.Kind, e.Reviewers, e.Row.PingedReviewers})
+			}
+			assert.Equal(t, tt.wantEvents, got)
+			if len(rows) > 0 {
+				assert.Equal(t, tt.wantPinged, rows[0].PingedReviewers)
+			}
+		})
+	}
+}

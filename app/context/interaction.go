@@ -34,6 +34,12 @@ type ACInteractionController interface {
 	HandleRejectACProposalInteraction(*discordgo.InteractionCreate)
 }
 
+type GitHubInteractionController interface {
+	HandleLinkInteraction(*discordgo.InteractionCreate)
+	HandleUnlinkInteraction(*discordgo.InteractionCreate)
+	HandleWhoamiInteraction(*discordgo.InteractionCreate)
+}
+
 type AutocompleteController interface {
 	HandleProblems(*discordgo.InteractionCreate)
 }
@@ -44,4 +50,5 @@ type InteractionContext struct {
 	ProblemController      ProblemInteractionController
 	ACController           ACInteractionController
 	AutocompleteController AutocompleteController
+	GitHubController       GitHubInteractionController
 }

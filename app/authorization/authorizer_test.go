@@ -114,6 +114,7 @@ func TestAuthorizerActorPermissions(t *testing.T) {
 				{"unlink resources", auth.CanUnlinkClassResources, tc.wantDestructive},
 				{"delete user", auth.CanDeleteUser, tc.wantDestructive},
 				{"export class", auth.CanExportClass, tc.wantDestructive},
+				{"manage GitHub identities", auth.CanManageGitHubIdentities, tc.wantDestructive},
 				{"manage classes", func(actor service_model.Actor) (bool, error) { return auth.CanManageClasses(actor, "basics") }, tc.wantManage},
 			}
 			if !tc.sourceMissing && tc.actor.Kind == service_model.ActorUser && tc.actor.ID != "" {

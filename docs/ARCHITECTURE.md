@@ -108,6 +108,7 @@ Command-specific workflows and input formats are documented in the [Command Refe
 - The first poll of a repository records its pull requests without posting.
 - A new pull request gets a message that pings the configured role and a public thread. A merge is posted in the thread, the message is marked "Merged", and the thread is archived. A close archives the thread without a post.
 - Each event's row is saved only after the event is delivered. A permanent Discord error (any 4xx except 429, such as missing permission or a deleted message) is logged and the row is saved. A transient error leaves the poll marker and ETag unchanged, so the next poll retries the events that were not delivered.
+- Requested reviewers (users and `org/team`) are listed in the announcement, and a reviewer requested later on a posted, open pull request gets "👀 Review requested: …" in its thread. Logins linked with `/github link` (`github_identities`, managed by `services.GitHubIdentityService`) become mentions; others stay plain text. `github_pr_review_pings` records who was shown, in the same transaction as the event's row, so nobody is pinged twice, even after being removed and re-requested.
 - `github_repo_polls.polled_at` is the "since" watermark. It moves to the poll's start time only when every event of that poll was delivered. Each poll fetches pull requests updated since `polled_at` minus 5 minutes, so the watermark also holds across restarts.
 
 ---

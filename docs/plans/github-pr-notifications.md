@@ -98,10 +98,16 @@ Discord permissions needed in the channel: View Channel, Send Messages, Embed Li
 
 ## Stretch goal: suggested reviewers
 
+Status: implemented (stage 3). Drift from the sketch below:
+
+- `github_identities(github_login PRIMARY KEY COLLATE NOCASE, user_id UNIQUE)`; logins are stored lowercase. Commands: `/github link login:<login> [user:<user>]`, `/github unlink [user:<user>]`, `/github whoami`, all private. Admin-only actions use `Authorizer.CanManageGitHubIdentities`.
+- Requested reviewers are also listed in the PR announcement. Teams are shown as `org/team`, never mentioned.
+- Each reviewer is shown once per PR: `github_pr_review_pings(repo, pr_number, github_login)` is loaded into `GitHubPullRequest.PingedReviewers` and written in the same transaction as the event's row, after the post succeeds. A removed and re-requested reviewer is not pinged again. Merged, closed and baseline PRs ping nobody.
+
 The GitHub-to-Discord identity problem is real, but small:
 
 - New table `github_identities(github_login PRIMARY KEY, user_id)`.
-- `/github link <login>` lets users link themselves. Admins can link others. There is no OAuth proof, which is acceptable for a private server. Mentors can fix wrong links.
+- `/github link <login>` lets users link themselves. Admins can link others. There is no OAuth proof, which is acceptable for a private server. Admins can fix wrong links.
 - When `requested_reviewers` on a PR changes, post "👀 Review requested: @discord-user" in the thread. Unlinked logins are shown as plain text.
 
 This builds on the same poller and table. It does not change v1, so it can wait.

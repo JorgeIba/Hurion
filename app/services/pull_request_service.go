@@ -23,15 +23,19 @@ const (
 	PullRequestAnnounce PullRequestEventKind = iota + 1
 	PullRequestMergedEvent
 	PullRequestClosedEvent
+	PullRequestReviewRequested
 )
 
 // PullRequestEvent is a notification to deliver. Row is what to save once the
-// event is delivered; for Merged and Closed it carries the stored channel,
-// message and thread IDs.
+// event is delivered; for Merged, Closed and ReviewRequested it carries the
+// stored channel, message and thread IDs. Reviewers are the logins (or
+// "org/team") to show in an Announce or ReviewRequested; Row.PingedReviewers
+// already includes them, so saving the row records the ping.
 type PullRequestEvent struct {
 	Kind        PullRequestEventKind
 	PullRequest github.PullRequest
 	Row         data.GitHubPullRequest
+	Reviewers   []string
 }
 
 func pullRequestState(pr github.PullRequest) string {
@@ -62,6 +66,10 @@ func pullRequestState(pr github.PullRequest) string {
 //   - only transient errors keep the ETag and since unchanged, so the next
 //     poll refetches and retries the undelivered events.
 //
+// Reviewers are shown once per PR: in its announcement, or later as a
+// ReviewRequested event while it is posted and open. A removed and re-requested
+// reviewer is not shown again.
+//
 // Events come out oldest PR first (by number), so a backlog posts in order.
 //
 // A PR opened and merged between polls yields Announce then Merged. The
@@ -87,13 +95,17 @@ func DiffPullRequests(repo string, baseline bool, stored []data.GitHubPullReques
 			continue
 		}
 
+		reviewers := newReviewers(repo, pr, old.PingedReviewers)
+		pinged := row
+		pinged.PingedReviewers = append(slices.Clone(old.PingedReviewers), reviewers...)
+
 		posted := old.MessageID != nil
 		// A PR is announced once, when first seen non-draft: new, or a never-posted draft.
 		announce := !baseline && !posted && (!exists || old.State == PullRequestDraft) &&
 			!slices.ContainsFunc(ignoreAuthors, func(a string) bool { return strings.EqualFold(a, pr.AuthorLogin) })
 		switch {
 		case announce && row.State == PullRequestOpen:
-			events = append(events, PullRequestEvent{Kind: PullRequestAnnounce, PullRequest: pr, Row: row})
+			events = append(events, PullRequestEvent{Kind: PullRequestAnnounce, PullRequest: pr, Row: pinged, Reviewers: reviewers})
 		case announce && row.State == PullRequestMerged:
 			announced := row
 			announced.State = PullRequestOpen
@@ -104,9 +116,24 @@ func DiffPullRequests(repo string, baseline bool, stored []data.GitHubPullReques
 			events = append(events, PullRequestEvent{Kind: PullRequestMergedEvent, PullRequest: pr, Row: row})
 		case !baseline && posted && row.State == PullRequestClosed && old.State != PullRequestClosed:
 			events = append(events, PullRequestEvent{Kind: PullRequestClosedEvent, PullRequest: pr, Row: row})
+		case !baseline && posted && row.State == PullRequestOpen && len(reviewers) > 0:
+			events = append(events, PullRequestEvent{Kind: PullRequestReviewRequested, PullRequest: pr, Row: pinged, Reviewers: reviewers})
 		default:
 			rows = append(rows, row)
 		}
 	}
 	return events, rows
+}
+
+// newReviewers lists the PR's requested users, then teams as "org/team" (a
+// repo's teams belong to its owner), minus those already pinged.
+func newReviewers(repo string, pr github.PullRequest, pinged []string) []string {
+	owner, _, _ := strings.Cut(repo, "/")
+	requested := slices.Clone(pr.RequestedReviewers)
+	for _, team := range pr.RequestedTeams {
+		requested = append(requested, owner+"/"+team)
+	}
+	return slices.DeleteFunc(requested, func(r string) bool {
+		return slices.ContainsFunc(pinged, func(p string) bool { return strings.EqualFold(p, r) })
+	})
 }

@@ -424,6 +424,21 @@ func (mr *MockDataStoreMockRecorder) GetClassroomsByClassCode(classCode any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetClassroomsByClassCode", reflect.TypeOf((*MockDataStore)(nil).GetClassroomsByClassCode), classCode)
 }
 
+// GetGitHubIdentities mocks base method.
+func (m *MockDataStore) GetGitHubIdentities() (map[string]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetGitHubIdentities")
+	ret0, _ := ret[0].(map[string]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetGitHubIdentities indicates an expected call of GetGitHubIdentities.
+func (mr *MockDataStoreMockRecorder) GetGitHubIdentities() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetGitHubIdentities", reflect.TypeOf((*MockDataStore)(nil).GetGitHubIdentities))
+}
+
 // GetGitHubPullRequestsByRepo mocks base method.
 func (m *MockDataStore) GetGitHubPullRequestsByRepo(repo string) ([]data.GitHubPullRequest, error) {
 	m.ctrl.T.Helper()
@@ -577,6 +592,20 @@ func (mr *MockDataStoreMockRecorder) IsRoomRegistered(roomID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsRoomRegistered", reflect.TypeOf((*MockDataStore)(nil).IsRoomRegistered), roomID)
 }
 
+// LinkGitHubIdentity mocks base method.
+func (m *MockDataStore) LinkGitHubIdentity(login, userID string, allowTakeover bool) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LinkGitHubIdentity", login, userID, allowTakeover)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// LinkGitHubIdentity indicates an expected call of LinkGitHubIdentity.
+func (mr *MockDataStoreMockRecorder) LinkGitHubIdentity(login, userID, allowTakeover any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LinkGitHubIdentity", reflect.TypeOf((*MockDataStore)(nil).LinkGitHubIdentity), login, userID, allowTakeover)
+}
+
 // MarkGitHubRepoPolled mocks base method.
 func (m *MockDataStore) MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []data.GitHubPullRequest) error {
 	m.ctrl.T.Helper()
@@ -689,6 +718,21 @@ func (m *MockDataStore) ReplaceProblemByProblemID(problemID int64, problem data.
 func (mr *MockDataStoreMockRecorder) ReplaceProblemByProblemID(problemID, problem any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceProblemByProblemID", reflect.TypeOf((*MockDataStore)(nil).ReplaceProblemByProblemID), problemID, problem)
+}
+
+// UnlinkGitHubIdentity mocks base method.
+func (m *MockDataStore) UnlinkGitHubIdentity(userID string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UnlinkGitHubIdentity", userID)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UnlinkGitHubIdentity indicates an expected call of UnlinkGitHubIdentity.
+func (mr *MockDataStoreMockRecorder) UnlinkGitHubIdentity(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnlinkGitHubIdentity", reflect.TypeOf((*MockDataStore)(nil).UnlinkGitHubIdentity), userID)
 }
 
 // UpsertGitHubPullRequests mocks base method.

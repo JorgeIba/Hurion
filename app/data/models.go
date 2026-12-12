@@ -90,6 +90,8 @@ type GitHubPullRequest struct {
 	MessageID *string // nil = never posted
 	ThreadID  *string
 	UpdatedAt time.Time
+	// PingedReviewers are reviewer logins (or "org/team") already shown; saving only adds to them.
+	PingedReviewers []string
 }
 
 // Default values for optional Problem fields

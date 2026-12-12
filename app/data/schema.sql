@@ -69,3 +69,16 @@ CREATE TABLE IF NOT EXISTS github_repo_polls (
     repo TEXT PRIMARY KEY,
     polled_at TIMESTAMP NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS github_identities (
+    github_login TEXT PRIMARY KEY COLLATE NOCASE,
+    user_id TEXT NOT NULL UNIQUE
+);
+
+-- Reviewers (user logins and "org/team") already pinged for a PR; never pinged again.
+CREATE TABLE IF NOT EXISTS github_pr_review_pings (
+    repo TEXT NOT NULL,
+    pr_number INTEGER NOT NULL,
+    github_login TEXT NOT NULL,
+    PRIMARY KEY (repo, pr_number, github_login)
+);
