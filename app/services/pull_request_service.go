@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -56,8 +57,12 @@ func pullRequestState(pr github.PullRequest) string {
 //   - for each event in order, post it, then save event.Row with the channel,
 //     message and thread IDs. If the message was sent but the thread failed,
 //     still save message_id so the PR is never announced twice;
-//   - keep the ETag and since unchanged while any delivery of the poll failed,
-//     so the next poll refetches and retries the undelivered events.
+//   - errors that will not go away (deleted message or thread, missing
+//     permission) are logged, the row is saved, and polling moves on;
+//   - only transient errors keep the ETag and since unchanged, so the next
+//     poll refetches and retries the undelivered events.
+//
+// Events come out oldest PR first (by number), so a backlog posts in order.
 //
 // A PR opened and merged between polls yields Announce then Merged. The
 // Announce row stays "open", so if posting the merge fails the next poll emits
@@ -72,6 +77,8 @@ func DiffPullRequests(repo string, baseline bool, stored []data.GitHubPullReques
 		events []PullRequestEvent
 		rows   []data.GitHubPullRequest
 	)
+	// GitHub lists newest-updated first; deliver in PR order instead.
+	fetched = slices.SortedFunc(slices.Values(fetched), func(a, b github.PullRequest) int { return cmp.Compare(a.Number, b.Number) })
 	for _, pr := range fetched {
 		old, exists := byNumber[pr.Number]
 		row := old

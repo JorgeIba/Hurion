@@ -38,7 +38,7 @@ New env var: `GITHUB_TOKEN` (fine-grained PAT, read-only "Pull requests" on the 
 
 ### Behavior
 
-- **Baseline on first run:** PRs that exist when the feature is first enabled are recorded silently. This avoids flooding the channel with old PRs The first poll of each repo is the baseline, even when the repo has no PRs yet; it is marked in `github_repo_polls`, so later PRs are announced.
+- **Baseline on first run:** PRs that exist when the feature is first enabled are recorded silently. This avoids flooding the channel with old PRs. The first poll of each repo is the baseline, even when the repo has no PRs yet; it is marked in `github_repo_polls`, so later PRs are announced.
 - **New PR:** post an embed with the title, link, author and avatar, `head → base`, +/− lines and labels. Ping `mention_role_id` in the message content, with allowed mentions limited to that role. Then start a public thread on the message named `PR #138 · <title>` (cut to 100 characters).
 - **Drafts:** draft PRs are never announced. The first post happens when the PR is marked ready for review.
 - **Merged:** post "✅ Merged by @login into `main`" in the thread, edit the root embed to show "Merged" (purple), then archive the thread.

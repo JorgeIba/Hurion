@@ -28,11 +28,12 @@ func TestDiffPullRequests(t *testing.T) {
 		return data.GitHubPullRequest{Repo: repo, PRNumber: number, State: state, MessageID: messageID, UpdatedAt: t0}
 	}
 	type event struct {
-		Kind  PullRequestEventKind
-		State string // state of event.Row
+		Kind   PullRequestEventKind
+		State  string // state of event.Row
+		Number int
 	}
-	announce := event{PullRequestAnnounce, PullRequestOpen}
-	mergedEvent := event{PullRequestMergedEvent, PullRequestMerged}
+	announce := event{PullRequestAnnounce, PullRequestOpen, 1}
+	mergedEvent := event{PullRequestMergedEvent, PullRequestMerged, 1}
 
 	tests := []struct {
 		name       string
@@ -110,6 +111,12 @@ func TestDiffPullRequests(t *testing.T) {
 			wantRows:   map[int]string{},
 		},
 		{
+			name:       "emits events oldest PR first, Announce before Merged",
+			fetched:    []github.PullRequest{pr(3, "open", false), pr(2, "merged", false)},
+			wantEvents: []event{{PullRequestAnnounce, PullRequestOpen, 2}, {PullRequestMergedEvent, PullRequestMerged, 2}, {PullRequestAnnounce, PullRequestOpen, 3}},
+			wantRows:   map[int]string{},
+		},
+		{
 			name:     "records a PR first seen closed without merge silently",
 			fetched:  []github.PullRequest{pr(1, "closed", false)},
 			wantRows: map[int]string{1: PullRequestClosed},
@@ -137,7 +144,7 @@ func TestDiffPullRequests(t *testing.T) {
 			name:       "emits closed for a posted PR closed without merge",
 			stored:     []data.GitHubPullRequest{stored(1, PullRequestOpen, &msg)},
 			fetched:    []github.PullRequest{pr(1, "closed", false)},
-			wantEvents: []event{{PullRequestClosedEvent, PullRequestClosed}},
+			wantEvents: []event{{PullRequestClosedEvent, PullRequestClosed, 1}},
 			wantRows:   map[int]string{},
 		},
 		{
@@ -167,7 +174,7 @@ func TestDiffPullRequests(t *testing.T) {
 
 			var got []event
 			for _, e := range events {
-				got = append(got, event{e.Kind, e.Row.State})
+				got = append(got, event{e.Kind, e.Row.State, e.Row.PRNumber})
 				assert.Equal(t, e.PullRequest.Number, e.Row.PRNumber)
 			}
 			assert.Equal(t, tt.wantEvents, got)
