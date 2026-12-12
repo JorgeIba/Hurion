@@ -2,6 +2,7 @@ package services
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/JorgeIba/Hurion/app/data"
 	"github.com/JorgeIba/Hurion/app/providers/github"
@@ -23,8 +24,9 @@ const (
 	PullRequestClosedEvent
 )
 
-// PullRequestEvent is a notification to deliver. Row is the stored state after
-// this poll; for Merged and Closed it carries the channel, message and thread IDs.
+// PullRequestEvent is a notification to deliver. Row is what to save once the
+// event is delivered; for Merged and Closed it carries the stored channel,
+// message and thread IDs.
 type PullRequestEvent struct {
 	Kind        PullRequestEventKind
 	PullRequest github.PullRequest
@@ -44,14 +46,23 @@ func pullRequestState(pr github.PullRequest) string {
 	}
 }
 
-// DiffPullRequests compares one repo's stored rows with freshly fetched PRs and
-// returns the events to deliver plus the rows that changed.
+// DiffPullRequests compares one repo's stored rows with freshly fetched PRs.
+// baseline is true when the repo was never polled (no poll marker); a baseline
+// records every PR silently.
 //
-// Persist the rows before delivering events: an announced PR is stored as open
-// with no message ID, which never qualifies for Announce again, so a crash or
-// failed post can drop an announcement but can never post it twice.
-func DiffPullRequests(repo string, stored []data.GitHubPullRequest, fetched []github.PullRequest, ignoreAuthors []string) ([]PullRequestEvent, []data.GitHubPullRequest) {
-	baseline := len(stored) == 0
+// It returns the events to deliver and the changed rows that have no event.
+// An event's row is only in event.Row, never in rows. Callers should:
+//   - save rows right away (on baseline, together with the poll marker);
+//   - for each event in order, post it, then save event.Row with the channel,
+//     message and thread IDs. If the message was sent but the thread failed,
+//     still save message_id so the PR is never announced twice;
+//   - keep the ETag and since unchanged while any delivery of the poll failed,
+//     so the next poll refetches and retries the undelivered events.
+//
+// A PR opened and merged between polls yields Announce then Merged. The
+// Announce row stays "open", so if posting the merge fails the next poll emits
+// Merged again; the caller copies the IDs from the Announce onto the Merged row.
+func DiffPullRequests(repo string, baseline bool, stored []data.GitHubPullRequest, fetched []github.PullRequest, ignoreAuthors []string) ([]PullRequestEvent, []data.GitHubPullRequest) {
 	byNumber := make(map[int]data.GitHubPullRequest, len(stored))
 	for _, row := range stored {
 		byNumber[row.PRNumber] = row
@@ -68,20 +79,26 @@ func DiffPullRequests(repo string, stored []data.GitHubPullRequest, fetched []gi
 		if exists && row.State == old.State && row.UpdatedAt.Equal(old.UpdatedAt) {
 			continue
 		}
-		rows = append(rows, row)
-		if baseline {
-			continue
-		}
 
 		posted := old.MessageID != nil
+		// A PR is announced once, when first seen non-draft: new, or a never-posted draft.
+		announce := !baseline && !posted && (!exists || old.State == PullRequestDraft) &&
+			!slices.ContainsFunc(ignoreAuthors, func(a string) bool { return strings.EqualFold(a, pr.AuthorLogin) })
 		switch {
-		case row.State == PullRequestOpen && !posted && (!exists || old.State == PullRequestDraft) &&
-			!slices.Contains(ignoreAuthors, pr.AuthorLogin):
+		case announce && row.State == PullRequestOpen:
 			events = append(events, PullRequestEvent{Kind: PullRequestAnnounce, PullRequest: pr, Row: row})
-		case row.State == PullRequestMerged && posted && old.State != PullRequestMerged:
+		case announce && row.State == PullRequestMerged:
+			announced := row
+			announced.State = PullRequestOpen
+			events = append(events,
+				PullRequestEvent{Kind: PullRequestAnnounce, PullRequest: pr, Row: announced},
+				PullRequestEvent{Kind: PullRequestMergedEvent, PullRequest: pr, Row: row})
+		case !baseline && posted && row.State == PullRequestMerged && old.State != PullRequestMerged:
 			events = append(events, PullRequestEvent{Kind: PullRequestMergedEvent, PullRequest: pr, Row: row})
-		case row.State == PullRequestClosed && posted && old.State != PullRequestClosed:
+		case !baseline && posted && row.State == PullRequestClosed && old.State != PullRequestClosed:
 			events = append(events, PullRequestEvent{Kind: PullRequestClosedEvent, PullRequest: pr, Row: row})
+		default:
+			rows = append(rows, row)
 		}
 	}
 	return events, rows

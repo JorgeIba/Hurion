@@ -1150,8 +1150,32 @@ func (db *DB) GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, err
 	return prs, nil
 }
 
-// UpsertGitHubPullRequests writes all rows in one transaction so a baseline is never half-recorded.
+// GetGitHubRepoPolledAt reports when the repo's polls were last marked; false means it was never baselined.
+func (db *DB) GetGitHubRepoPolledAt(repo string) (time.Time, bool, error) {
+	var polledAt time.Time
+	err := db.conn.QueryRow(`SELECT polled_at FROM github_repo_polls WHERE repo = ?`, repo).Scan(&polledAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, dataerr.NewQueryError(fmt.Sprintf("could not get poll marker for repo %s", repo), err)
+	}
+	return polledAt, true, nil
+}
+
+// UpsertGitHubPullRequests writes all rows in one transaction.
 func (db *DB) UpsertGitHubPullRequests(rows []GitHubPullRequest) error {
+	return db.saveGitHubPoll("", time.Time{}, rows)
+}
+
+// MarkGitHubRepoPolled writes the rows and the repo's poll marker in one transaction,
+// so a baseline is either fully recorded or not at all.
+func (db *DB) MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []GitHubPullRequest) error {
+	return db.saveGitHubPoll(repo, polledAt, rows)
+}
+
+// saveGitHubPoll upserts rows and, when repo is set, the repo's poll marker.
+func (db *DB) saveGitHubPoll(repo string, polledAt time.Time, rows []GitHubPullRequest) error {
 	tx, err := db.conn.Begin()
 	if err != nil {
 		return dataerr.NewQueryError("could not begin pull request upsert", err)
@@ -1171,6 +1195,15 @@ func (db *DB) UpsertGitHubPullRequests(rows []GitHubPullRequest) error {
 	for _, pr := range rows {
 		if _, err := tx.Exec(query, pr.Repo, pr.PRNumber, pr.State, pr.ChannelID, pr.MessageID, pr.ThreadID, pr.UpdatedAt.UTC()); err != nil {
 			return dataerr.NewQueryError(fmt.Sprintf("could not upsert pull request %s#%d", pr.Repo, pr.PRNumber), err)
+		}
+	}
+	if repo != "" {
+		marker := `
+			INSERT INTO github_repo_polls (repo, polled_at) VALUES (?, ?)
+			ON CONFLICT(repo) DO UPDATE SET polled_at = excluded.polled_at
+		`
+		if _, err := tx.Exec(marker, repo, polledAt.UTC()); err != nil {
+			return dataerr.NewQueryError(fmt.Sprintf("could not mark repo %s as polled", repo), err)
 		}
 	}
 	if err := tx.Commit(); err != nil {

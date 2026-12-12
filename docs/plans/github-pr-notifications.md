@@ -38,13 +38,14 @@ New env var: `GITHUB_TOKEN` (fine-grained PAT, read-only "Pull requests" on the 
 
 ### Behavior
 
-- **Baseline on first run:** PRs that exist when the feature is first enabled are recorded silently. This avoids flooding the channel with old PRs.
+- **Baseline on first run:** PRs that exist when the feature is first enabled are recorded silently. This avoids flooding the channel with old PRs The first poll of each repo is the baseline, even when the repo has no PRs yet; it is marked in `github_repo_polls`, so later PRs are announced.
 - **New PR:** post an embed with the title, link, author and avatar, `head → base`, +/− lines and labels. Ping `mention_role_id` in the message content, with allowed mentions limited to that role. Then start a public thread on the message named `PR #138 · <title>` (cut to 100 characters).
 - **Drafts:** draft PRs are never announced. The first post happens when the PR is marked ready for review.
 - **Merged:** post "✅ Merged by @login into `main`" in the thread, edit the root embed to show "Merged" (purple), then archive the thread.
 - **Closed without merge:** nothing is posted. The thread is archived silently.
 - **Reopened:** nothing is posted.
 - **Downtime:** on restart, the next poll posts PRs opened, and merges that happened, during the downtime.
+- **Opened and merged between polls** (or during downtime): the PR is still announced, then the merge is posted in its thread and the thread is archived. A PR first seen already closed without merge is recorded silently.
 - A deleted message or thread is logged and skipped. It is not recreated.
 
 ### Polling details
@@ -55,7 +56,7 @@ New env var: `GITHUB_TOKEN` (fine-grained PAT, read-only "Pull requests" on the 
 
 ### Data
 
-One new table in `schema.sql` (`CREATE TABLE IF NOT EXISTS`, so no migration is needed):
+Two new tables in `schema.sql` (`CREATE TABLE IF NOT EXISTS`, so no migration is needed):
 
 ```sql
 CREATE TABLE IF NOT EXISTS github_pull_requests (
@@ -68,7 +69,16 @@ CREATE TABLE IF NOT EXISTS github_pull_requests (
     updated_at TIMESTAMP NOT NULL,
     PRIMARY KEY (repo, pr_number)
 );
+
+-- A row means the repo's baseline was saved. The baseline's PR rows and this
+-- marker are written in one transaction.
+CREATE TABLE IF NOT EXISTS github_repo_polls (
+    repo TEXT PRIMARY KEY,
+    polled_at TIMESTAMP NOT NULL
+);
 ```
+
+Writes to these tables do not trigger scoreboard exports.
 
 ### Code layout (follows the existing layers)
 

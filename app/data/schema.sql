@@ -63,3 +63,9 @@ CREATE TABLE IF NOT EXISTS github_pull_requests (
     updated_at TIMESTAMP NOT NULL,
     PRIMARY KEY (repo, pr_number)
 );
+
+-- A row means the repo's first poll (baseline) was saved.
+CREATE TABLE IF NOT EXISTS github_repo_polls (
+    repo TEXT PRIMARY KEY,
+    polled_at TIMESTAMP NOT NULL
+);

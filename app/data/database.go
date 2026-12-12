@@ -58,7 +58,7 @@ func init() {
 			ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 				conn.RegisterUpdateHook(func(_ int, _ string, table string, _ int64) {
 					// PR notification state is not scoreboard data; polling must not trigger exports.
-					if table != "github_pull_requests" {
+					if table != "github_pull_requests" && table != "github_repo_polls" {
 						notifyDataChanged()
 					}
 				})

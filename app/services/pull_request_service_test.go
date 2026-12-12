@@ -27,48 +27,50 @@ func TestDiffPullRequests(t *testing.T) {
 	stored := func(number int, state string, messageID *string) data.GitHubPullRequest {
 		return data.GitHubPullRequest{Repo: repo, PRNumber: number, State: state, MessageID: messageID, UpdatedAt: t0}
 	}
-	// other keeps the repo out of baseline mode.
-	other := stored(99, PullRequestOpen, nil)
+	type event struct {
+		Kind  PullRequestEventKind
+		State string // state of event.Row
+	}
+	announce := event{PullRequestAnnounce, PullRequestOpen}
+	mergedEvent := event{PullRequestMergedEvent, PullRequestMerged}
 
 	tests := []struct {
 		name       string
+		baseline   bool
 		stored     []data.GitHubPullRequest
 		fetched    []github.PullRequest
 		ignore     []string
-		wantEvents []PullRequestEventKind
-		wantRows   map[int]string // pr number -> persisted state
+		wantEvents []event
+		wantRows   map[int]string // rows without an event: pr number -> state
 	}{
 		{
 			name:     "baseline records every PR silently",
+			baseline: true,
 			fetched:  []github.PullRequest{pr(1, "open", false), pr(2, "open", true), pr(3, "merged", false), pr(4, "closed", false)},
 			wantRows: map[int]string{1: PullRequestOpen, 2: PullRequestDraft, 3: PullRequestMerged, 4: PullRequestClosed},
 		},
 		{
-			name:       "announces a new open PR",
-			stored:     []data.GitHubPullRequest{other},
+			name:     "baseline of a repo with zero PRs records nothing",
+			baseline: true,
+			wantRows: map[int]string{},
+		},
+		{
+			name:       "announces the first PR of a repo baselined with zero PRs",
 			fetched:    []github.PullRequest{pr(1, "open", false)},
-			wantEvents: []PullRequestEventKind{PullRequestAnnounce},
-			wantRows:   map[int]string{1: PullRequestOpen},
+			wantEvents: []event{announce},
+			wantRows:   map[int]string{},
 		},
 		{
 			name:     "never announces a new draft",
-			stored:   []data.GitHubPullRequest{other},
 			fetched:  []github.PullRequest{pr(1, "open", true)},
 			wantRows: map[int]string{1: PullRequestDraft},
 		},
 		{
 			name:       "announces a draft that became ready after baseline",
-			stored:     []data.GitHubPullRequest{other, stored(1, PullRequestDraft, nil)},
-			fetched:    []github.PullRequest{pr(1, "open", false)},
-			wantEvents: []PullRequestEventKind{PullRequestAnnounce},
-			wantRows:   map[int]string{1: PullRequestOpen},
-		},
-		{
-			name:       "announces a baseline-recorded draft that became ready",
 			stored:     []data.GitHubPullRequest{stored(1, PullRequestDraft, nil)},
 			fetched:    []github.PullRequest{pr(1, "open", false)},
-			wantEvents: []PullRequestEventKind{PullRequestAnnounce},
-			wantRows:   map[int]string{1: PullRequestOpen},
+			wantEvents: []event{announce},
+			wantRows:   map[int]string{},
 		},
 		{
 			name:     "never announces a PR recorded open at baseline",
@@ -77,30 +79,47 @@ func TestDiffPullRequests(t *testing.T) {
 			wantRows: map[int]string{1: PullRequestOpen},
 		},
 		{
-			name:     "does not announce twice once the announced row is stored",
-			stored:   []data.GitHubPullRequest{other, stored(1, PullRequestOpen, nil)},
+			name:     "does not announce a posted PR again",
+			stored:   []data.GitHubPullRequest{stored(1, PullRequestOpen, &msg)},
 			fetched:  []github.PullRequest{pr(1, "open", false)},
 			wantRows: map[int]string{1: PullRequestOpen},
 		},
 		{
 			name:     "does not re-announce a posted PR that went back to draft and is ready again",
-			stored:   []data.GitHubPullRequest{other, stored(1, PullRequestDraft, &msg)},
+			stored:   []data.GitHubPullRequest{stored(1, PullRequestDraft, &msg)},
 			fetched:  []github.PullRequest{pr(1, "open", false)},
 			wantRows: map[int]string{1: PullRequestOpen},
 		},
 		{
-			name:     "records an ignored author's PR silently",
-			stored:   []data.GitHubPullRequest{other},
-			fetched:  []github.PullRequest{pr(1, "open", false)},
-			ignore:   []string{"alice"},
-			wantRows: map[int]string{1: PullRequestOpen},
+			name:     "records an ignored author's PR silently, ignoring case",
+			fetched:  []github.PullRequest{pr(1, "open", false), pr(2, "merged", false)},
+			ignore:   []string{"ALICE"},
+			wantRows: map[int]string{1: PullRequestOpen, 2: PullRequestMerged},
+		},
+		{
+			name:       "announces then merges a PR opened and merged between polls",
+			fetched:    []github.PullRequest{pr(1, "merged", false)},
+			wantEvents: []event{announce, mergedEvent},
+			wantRows:   map[int]string{},
+		},
+		{
+			name:       "announces then merges a never-posted draft merged between polls",
+			stored:     []data.GitHubPullRequest{stored(1, PullRequestDraft, nil)},
+			fetched:    []github.PullRequest{pr(1, "merged", false)},
+			wantEvents: []event{announce, mergedEvent},
+			wantRows:   map[int]string{},
+		},
+		{
+			name:     "records a PR first seen closed without merge silently",
+			fetched:  []github.PullRequest{pr(1, "closed", false)},
+			wantRows: map[int]string{1: PullRequestClosed},
 		},
 		{
 			name:       "emits merged for a posted PR",
 			stored:     []data.GitHubPullRequest{stored(1, PullRequestOpen, &msg)},
 			fetched:    []github.PullRequest{pr(1, "merged", false)},
-			wantEvents: []PullRequestEventKind{PullRequestMergedEvent},
-			wantRows:   map[int]string{1: PullRequestMerged},
+			wantEvents: []event{mergedEvent},
+			wantRows:   map[int]string{},
 		},
 		{
 			name:     "does not emit merged twice",
@@ -109,7 +128,7 @@ func TestDiffPullRequests(t *testing.T) {
 			wantRows: map[int]string{1: PullRequestMerged},
 		},
 		{
-			name:     "does not emit merged for a PR that was never posted",
+			name:     "does not emit merged for a PR recorded open at baseline",
 			stored:   []data.GitHubPullRequest{stored(1, PullRequestOpen, nil)},
 			fetched:  []github.PullRequest{pr(1, "merged", false)},
 			wantRows: map[int]string{1: PullRequestMerged},
@@ -118,8 +137,8 @@ func TestDiffPullRequests(t *testing.T) {
 			name:       "emits closed for a posted PR closed without merge",
 			stored:     []data.GitHubPullRequest{stored(1, PullRequestOpen, &msg)},
 			fetched:    []github.PullRequest{pr(1, "closed", false)},
-			wantEvents: []PullRequestEventKind{PullRequestClosedEvent},
-			wantRows:   map[int]string{1: PullRequestClosed},
+			wantEvents: []event{{PullRequestClosedEvent, PullRequestClosed}},
+			wantRows:   map[int]string{},
 		},
 		{
 			name:     "does not emit closed twice",
@@ -144,14 +163,14 @@ func TestDiffPullRequests(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			events, rows := DiffPullRequests(repo, tt.stored, tt.fetched, tt.ignore)
+			events, rows := DiffPullRequests(repo, tt.baseline, tt.stored, tt.fetched, tt.ignore)
 
-			var kinds []PullRequestEventKind
-			for _, event := range events {
-				kinds = append(kinds, event.Kind)
-				assert.Equal(t, event.PullRequest.Number, event.Row.PRNumber)
+			var got []event
+			for _, e := range events {
+				got = append(got, event{e.Kind, e.Row.State})
+				assert.Equal(t, e.PullRequest.Number, e.Row.PRNumber)
 			}
-			assert.Equal(t, tt.wantEvents, kinds)
+			assert.Equal(t, tt.wantEvents, got)
 
 			gotRows := map[int]string{}
 			for _, row := range rows {
@@ -170,9 +189,9 @@ func TestDiffPullRequestsKeepsPostedIDs(t *testing.T) {
 	stored := []data.GitHubPullRequest{{Repo: "o/r", PRNumber: 1, State: PullRequestOpen, ChannelID: ids[0], MessageID: ids[1], ThreadID: ids[2]}}
 	merged := time.Now()
 
-	events, rows := DiffPullRequests("o/r", stored, []github.PullRequest{{Number: 1, State: "closed", MergedAt: &merged, UpdatedAt: merged}}, nil)
+	events, rows := DiffPullRequests("o/r", false, stored, []github.PullRequest{{Number: 1, State: "closed", MergedAt: &merged, UpdatedAt: merged}}, nil)
 
 	want := data.GitHubPullRequest{Repo: "o/r", PRNumber: 1, State: PullRequestMerged, ChannelID: ids[0], MessageID: ids[1], ThreadID: ids[2], UpdatedAt: merged}
-	assert.Equal(t, []data.GitHubPullRequest{want}, rows)
+	assert.Empty(t, rows)
 	assert.Equal(t, []PullRequestEvent{{Kind: PullRequestMergedEvent, PullRequest: github.PullRequest{Number: 1, State: "closed", MergedAt: &merged, UpdatedAt: merged}, Row: want}}, events)
 }
