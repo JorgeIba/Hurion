@@ -1147,6 +1147,31 @@ func (db *DB) GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, err
 	if err := rows.Err(); err != nil {
 		return nil, dataerr.NewQueryError(fmt.Sprintf("error iterating pull requests for repo %s", repo), err)
 	}
+
+	pings, err := db.conn.Query(`SELECT pr_number, github_login FROM github_pr_review_pings WHERE repo = ? ORDER BY github_login`, repo)
+	if err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("could not get review pings for repo %s", repo), err)
+	}
+	defer pings.Close()
+	byNumber := make(map[int]int, len(prs))
+	for i, pr := range prs {
+		byNumber[pr.PRNumber] = i
+	}
+	for pings.Next() {
+		var (
+			number int
+			login  string
+		)
+		if err := pings.Scan(&number, &login); err != nil {
+			return nil, dataerr.NewQueryError(fmt.Sprintf("could not scan review ping for repo %s", repo), err)
+		}
+		if i, ok := byNumber[number]; ok {
+			prs[i].PingedReviewers = append(prs[i].PingedReviewers, login)
+		}
+	}
+	if err := pings.Err(); err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("error iterating review pings for repo %s", repo), err)
+	}
 	return prs, nil
 }
 
@@ -1196,6 +1221,11 @@ func (db *DB) saveGitHubPoll(repo string, polledAt time.Time, rows []GitHubPullR
 		if _, err := tx.Exec(query, pr.Repo, pr.PRNumber, pr.State, pr.ChannelID, pr.MessageID, pr.ThreadID, pr.UpdatedAt.UTC()); err != nil {
 			return dataerr.NewQueryError(fmt.Sprintf("could not upsert pull request %s#%d", pr.Repo, pr.PRNumber), err)
 		}
+		for _, login := range pr.PingedReviewers {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO github_pr_review_pings (repo, pr_number, github_login) VALUES (?, ?, ?)`, pr.Repo, pr.PRNumber, login); err != nil {
+				return dataerr.NewQueryError(fmt.Sprintf("could not save review ping for %s#%d", pr.Repo, pr.PRNumber), err)
+			}
+		}
 	}
 	if repo != "" {
 		marker := `
@@ -1210,4 +1240,59 @@ func (db *DB) saveGitHubPoll(repo string, polledAt time.Time, rows []GitHubPullR
 		return dataerr.NewQueryError("could not commit pull request upsert", err)
 	}
 	return nil
+}
+
+// GetGitHubIdentities returns every linked GitHub login (stored lowercase) mapped to its user ID.
+func (db *DB) GetGitHubIdentities() (map[string]string, error) {
+	rows, err := db.conn.Query(`SELECT github_login, user_id FROM github_identities`)
+	if err != nil {
+		return nil, dataerr.NewQueryError("could not get GitHub identities", err)
+	}
+	defer rows.Close()
+
+	identities := make(map[string]string)
+	for rows.Next() {
+		var login, userID string
+		if err := rows.Scan(&login, &userID); err != nil {
+			return nil, dataerr.NewQueryError("could not scan GitHub identity", err)
+		}
+		identities[login] = userID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dataerr.NewQueryError("error iterating GitHub identities", err)
+	}
+	return identities, nil
+}
+
+// LinkGitHubIdentity links login to userID, replacing the user's old login and any other user's link to login.
+func (db *DB) LinkGitHubIdentity(login, userID string) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return dataerr.NewQueryError("could not begin GitHub identity link", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM github_identities WHERE user_id = ? OR github_login = ?`, userID, login); err != nil {
+		return dataerr.NewQueryError(fmt.Sprintf("could not clear GitHub identity for user %s", userID), err)
+	}
+	if _, err := tx.Exec(`INSERT INTO github_identities (github_login, user_id) VALUES (?, ?)`, login, userID); err != nil {
+		return dataerr.NewQueryError(fmt.Sprintf("could not link GitHub login %s", login), err)
+	}
+	if err := tx.Commit(); err != nil {
+		return dataerr.NewQueryError("could not commit GitHub identity link", err)
+	}
+	return nil
+}
+
+// UnlinkGitHubIdentity removes the user's link and reports whether one existed.
+func (db *DB) UnlinkGitHubIdentity(userID string) (bool, error) {
+	result, err := db.conn.Exec(`DELETE FROM github_identities WHERE user_id = ?`, userID)
+	if err != nil {
+		return false, dataerr.NewQueryError(fmt.Sprintf("could not unlink GitHub identity for user %s", userID), err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return false, dataerr.NewQueryError(fmt.Sprintf("could not unlink GitHub identity for user %s", userID), err)
+	}
+	return n > 0, nil
 }

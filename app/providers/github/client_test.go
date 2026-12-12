@@ -18,7 +18,7 @@ func prJSON(number int, updated string) string {
 	return fmt.Sprintf(`{"number":%d,"title":"PR %d","html_url":"https://github.com/o/r/pull/%d","draft":false,"state":"open",
 		"merged_at":null,"created_at":"2026-12-01T00:00:00Z","updated_at":%q,
 		"user":{"login":"alice","avatar_url":"https://avatars/alice"},"head":{"ref":"feat"},"base":{"ref":"main"},
-		"labels":[{"name":"bug"}]}`, number, number, number, updated)
+		"labels":[{"name":"bug"}],"requested_reviewers":[{"login":"bob"}],"requested_teams":[{"slug":"mentors"}]}`, number, number, number, updated)
 }
 
 func TestListPullRequests(t *testing.T) {
@@ -75,6 +75,9 @@ func TestListPullRequests(t *testing.T) {
 					HeadRef:         "feat",
 					BaseRef:         "main",
 					Labels:          []string{"bug"},
+
+					RequestedReviewers: []string{"bob"},
+					RequestedTeams:     []string{"mentors"},
 				}, prs[0])
 				assert.Equal(t, 2, prs[1].Number)
 			},

@@ -73,6 +73,10 @@ func (a *Authorizer) CanExportClass(actor service_model.Actor) (bool, error) {
 	return a.isAdmin(actor)
 }
 
+func (a *Authorizer) CanManageGitHubIdentities(actor service_model.Actor) (bool, error) {
+	return a.isAdmin(actor)
+}
+
 func (a *Authorizer) CanManageClasses(actor service_model.Actor, classCodes ...string) (bool, error) {
 	if !isUser(actor) || a.roleSource == nil || len(classCodes) == 0 {
 		return false, nil

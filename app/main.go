@@ -175,7 +175,7 @@ func main() {
 		if err := bot.UpsertSlashCommands(session, applicationUser.ID, guildID); err != nil {
 			log.Fatalf("Failed to register guild slash commands: %v", err)
 		}
-		logger.Log.Infof("Upserted guild slash commands /problem and /ac in server %s", guildID)
+		logger.Log.Infof("Upserted guild slash commands /problem, /ac and /github in server %s", guildID)
 
 		appBot.ConfigureSession(session)
 		appBot.RegisterHandlers(session, problemInteractionController, acInteractionController)

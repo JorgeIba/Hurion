@@ -6,6 +6,7 @@ import (
 	"github.com/JorgeIba/Hurion/app/context"
 	"github.com/JorgeIba/Hurion/app/controllers/autocomplete"
 	controllers_common "github.com/JorgeIba/Hurion/app/controllers/common"
+	"github.com/JorgeIba/Hurion/app/controllers/general"
 	"github.com/JorgeIba/Hurion/app/dispatcher"
 	"github.com/JorgeIba/Hurion/app/logger"
 	"github.com/JorgeIba/Hurion/app/presentation/discord"
@@ -18,6 +19,7 @@ type Bot struct {
 	messageSender          dispatcher.MessageSender
 	interactionResponder   dispatcher.InteractionResponder
 	autocompleteController context.AutocompleteController
+	githubController       context.GitHubInteractionController
 	discordProvider        providers.DiscordProvider
 	services               *services.Services
 	testMode               bool
@@ -49,6 +51,7 @@ func NewBot(svcs *services.Services, provider providers.DiscordProvider, sender 
 		messageSender:          sender,
 		interactionResponder:   responder,
 		autocompleteController: autocomplete.NewProblemController(svcs, responder),
+		githubController:       general.NewGitHubInteractionController(svcs, responder),
 		discordProvider:        provider,
 		services:               svcs,
 		testMode:               cfg.TestMode,
@@ -253,6 +256,7 @@ func (bot *Bot) interactionHandler(event *discordgo.InteractionCreate, problemIn
 		ProblemController:      problemInteractionController,
 		ACController:           acInteractionController,
 		AutocompleteController: bot.autocompleteController,
+		GitHubController:       bot.githubController,
 	}
 	switch event.Type {
 	case discordgo.InteractionApplicationCommandAutocomplete:

@@ -12,5 +12,6 @@ func SlashCommands(classCodeMaxLength int) []*discordgo.ApplicationCommand {
 	return []*discordgo.ApplicationCommand{
 		ProblemSlashCommand(classCodeMaxLength),
 		ACSlashCommand(),
+		GitHubSlashCommand(),
 	}
 }

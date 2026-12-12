@@ -26,6 +26,7 @@ type QueryDatastore interface {
 	GetACValidationData(targets []ACKey) (map[ACKey]ACValidationData, error)
 	GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, error)
 	GetGitHubRepoPolledAt(repo string) (time.Time, bool, error)
+	GetGitHubIdentities() (map[string]string, error)
 }
 
 type UpdateDataStore interface {
@@ -51,6 +52,8 @@ type UpdateDataStore interface {
 	ExterminateUser(userID string) error
 	UpsertGitHubPullRequests(rows []GitHubPullRequest) error
 	MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []GitHubPullRequest) error
+	LinkGitHubIdentity(login, userID string) error
+	UnlinkGitHubIdentity(userID string) (bool, error)
 }
 
 //go:generate go tool mockgen -destination=mock_data/mock_datastore.go -package=mock_data . DataStore

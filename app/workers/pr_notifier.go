@@ -32,6 +32,7 @@ type pullRequestStore interface {
 	GetGitHubRepoPolledAt(repo string) (time.Time, bool, error)
 	UpsertGitHubPullRequests(rows []data.GitHubPullRequest) error
 	MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []data.GitHubPullRequest) error
+	GetGitHubIdentities() (map[string]string, error)
 }
 
 type repoPollState struct {
@@ -189,6 +190,21 @@ func (w *PullRequestNotifier) deliver(ctx context.Context, repo bootstrap.GitHub
 		return row, nil
 	}
 
+	var userIDs map[string]string
+	if len(event.Reviewers) > 0 {
+		var err error
+		if userIDs, err = w.store.GetGitHubIdentities(); err != nil {
+			return row, err
+		}
+	}
+	if event.Kind == services.PullRequestReviewRequested {
+		if row.ThreadID != nil {
+			_, err := w.publisher.SendMessage(*row.ThreadID, discordpresentation.BuildReviewRequestedMessage(event.Reviewers, userIDs))
+			return row, w.publishErr(repo, pr, "request review", err)
+		}
+		return row, nil
+	}
+
 	details, err := w.client.GetPullRequest(ctx, repo.Repo, pr.Number)
 	if err != nil {
 		return row, err
@@ -196,7 +212,7 @@ func (w *PullRequestNotifier) deliver(ctx context.Context, repo bootstrap.GitHub
 
 	switch event.Kind {
 	case services.PullRequestAnnounce:
-		messageID, err := w.publisher.SendMessage(repo.ChannelID, discordpresentation.BuildPullRequestAnnouncement(repo.MentionRoleID, pr, details))
+		messageID, err := w.publisher.SendMessage(repo.ChannelID, discordpresentation.BuildPullRequestAnnouncement(repo.MentionRoleID, pr, details, event.Reviewers, userIDs))
 		if err != nil {
 			return row, w.publishErr(repo, pr, "announce", err)
 		}

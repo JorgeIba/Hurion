@@ -13,5 +13,6 @@ type Authorizer interface {
 	CanUnlinkClassResources(actor service_model.Actor) (bool, error)
 	CanDeleteUser(actor service_model.Actor) (bool, error)
 	CanExportClass(actor service_model.Actor) (bool, error)
+	CanManageGitHubIdentities(actor service_model.Actor) (bool, error)
 	CanManageClasses(actor service_model.Actor, classCodes ...string) (bool, error)
 }

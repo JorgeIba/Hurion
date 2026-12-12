@@ -15,16 +15,49 @@ const (
 	maxEmbedTitleRunes     = 256
 )
 
-// BuildPullRequestAnnouncement pings roleID and shows the PR. Only that role may be mentioned.
-func BuildPullRequestAnnouncement(roleID string, pr github.PullRequest, details github.PullRequestDetails) *discordgo.MessageSend {
+// BuildPullRequestAnnouncement pings roleID and the linked reviewers, and shows the PR.
+// Only that role and those users may be mentioned.
+func BuildPullRequestAnnouncement(roleID string, pr github.PullRequest, details github.PullRequestDetails, reviewers []string, userIDs map[string]string) *discordgo.MessageSend {
+	content := fmt.Sprintf("<@&%s>", roleID)
+	var mentioned []string
+	if len(reviewers) > 0 {
+		var line string
+		line, mentioned = formatReviewRequest(reviewers, userIDs)
+		content += "\n" + line
+	}
 	return &discordgo.MessageSend{
-		Content: fmt.Sprintf("<@&%s>", roleID),
+		Content: content,
 		Embeds:  []*discordgo.MessageEmbed{BuildPullRequestEmbed(pr, details, false)},
 		AllowedMentions: &discordgo.MessageAllowedMentions{
 			Parse: []discordgo.AllowedMentionType{},
 			Roles: []string{roleID},
+			Users: mentioned,
 		},
 	}
+}
+
+// BuildReviewRequestedMessage is posted in the PR's thread. Only the linked reviewers are pinged.
+func BuildReviewRequestedMessage(reviewers []string, userIDs map[string]string) *discordgo.MessageSend {
+	content, mentioned := formatReviewRequest(reviewers, userIDs)
+	return &discordgo.MessageSend{
+		Content:         content,
+		AllowedMentions: &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Users: mentioned},
+	}
+}
+
+// formatReviewRequest mentions reviewers linked in userIDs (keyed by lowercase login);
+// unlinked logins and "org/team" stay plain text. It returns the mentioned user IDs.
+func formatReviewRequest(reviewers []string, userIDs map[string]string) (string, []string) {
+	names := make([]string, len(reviewers))
+	var mentioned []string
+	for i, reviewer := range reviewers {
+		names[i] = reviewer
+		if userID, ok := userIDs[strings.ToLower(reviewer)]; ok {
+			names[i] = "<@" + userID + ">"
+			mentioned = append(mentioned, userID)
+		}
+	}
+	return "👀 Review requested: " + strings.Join(names, ", "), mentioned
 }
 
 // BuildPullRequestEmbed renders the announcement's root embed; merged turns it purple and marks it "Merged".

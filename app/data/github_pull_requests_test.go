@@ -154,3 +154,51 @@ func TestGitHubRepoPollMarker(t *testing.T) {
 		})
 	}
 }
+
+func TestGitHubReviewPings(t *testing.T) {
+	t.Parallel()
+	db := setupDB(t)
+	defer db.CloseDB()
+	row := GitHubPullRequest{Repo: "o/r", PRNumber: 1, State: "open", UpdatedAt: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)}
+
+	require.NoError(t, db.UpsertGitHubPullRequests([]GitHubPullRequest{row}))
+	rows, err := db.GetGitHubPullRequestsByRepo("o/r")
+	require.NoError(t, err)
+	assert.Nil(t, rows[0].PingedReviewers, "no pings yet")
+
+	row.PingedReviewers = []string{"carol", "o/team"}
+	require.NoError(t, db.UpsertGitHubPullRequests([]GitHubPullRequest{row}))
+	row.PingedReviewers = []string{"bob", "carol"} // saving only adds pings
+	require.NoError(t, db.UpsertGitHubPullRequests([]GitHubPullRequest{row, {Repo: "o/other", PRNumber: 1, State: "open", PingedReviewers: []string{"zed"}}}))
+
+	rows, err = db.GetGitHubPullRequestsByRepo("o/r")
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, []string{"bob", "carol", "o/team"}, rows[0].PingedReviewers)
+}
+
+func TestGitHubIdentities(t *testing.T) {
+	t.Parallel()
+	db := setupDB(t)
+	defer db.CloseDB()
+
+	require.NoError(t, db.LinkGitHubIdentity("alice", "u1"))
+	require.NoError(t, db.LinkGitHubIdentity("bob", "u2"))
+	require.NoError(t, db.LinkGitHubIdentity("alice2", "u1"), "relinking replaces the user's old login")
+	require.NoError(t, db.LinkGitHubIdentity("BOB", "u3"), "linking a login moves it from its old user, ignoring case")
+
+	identities, err := db.GetGitHubIdentities()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"alice2": "u1", "BOB": "u3"}, identities)
+
+	removed, err := db.UnlinkGitHubIdentity("u3")
+	require.NoError(t, err)
+	assert.True(t, removed)
+	removed, err = db.UnlinkGitHubIdentity("u3")
+	require.NoError(t, err)
+	assert.False(t, removed)
+
+	identities, err = db.GetGitHubIdentities()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"alice2": "u1"}, identities)
+}

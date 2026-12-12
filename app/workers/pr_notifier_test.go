@@ -47,8 +47,13 @@ func (c *fakePRClient) GetPullRequest(_ context.Context, _ string, number int) (
 }
 
 type fakePRStore struct {
-	rows     map[int]data.GitHubPullRequest
-	polledAt *time.Time
+	rows       map[int]data.GitHubPullRequest
+	polledAt   *time.Time
+	identities map[string]string
+}
+
+func (s *fakePRStore) GetGitHubIdentities() (map[string]string, error) {
+	return s.identities, nil
 }
 
 func (s *fakePRStore) GetGitHubPullRequestsByRepo(string) ([]data.GitHubPullRequest, error) {
@@ -302,4 +307,44 @@ func TestPullRequestNotifierStopInterruptsInFlightPoll(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Stop did not interrupt the blocked GitHub call")
 	}
+}
+
+func TestPullRequestNotifierReviewPings(t *testing.T) {
+	t.Parallel()
+	pr := ghPR(7, "open", false)
+	pr.RequestedReviewers = []string{"bob", "carol"}
+	row := postedRow(7)
+	row.PingedReviewers = []string{"bob"}
+	client := &fakePRClient{prs: []github.PullRequest{pr}, etag: "e2"}
+	store := &fakePRStore{rows: map[int]data.GitHubPullRequest{7: row}, polledAt: &prMarker, identities: map[string]string{"carol": "42"}}
+	pub := &fakePublisher{errs: map[string]error{"send t1": errors.New("discord unavailable")}}
+	w := newTestNotifier(client, store, pub)
+
+	w.pollAll(context.Background())
+	assert.Equal(t, []string{"bob"}, store.rows[7].PingedReviewers, "a failed post records no ping")
+	assert.Equal(t, prMarker, *store.polledAt)
+
+	w.pollAll(context.Background())
+	w.pollAll(context.Background())
+	assert.Equal(t, []string{"send t1", "send t1"}, pub.calls, "retried once, then never pinged again")
+	assert.Equal(t, []string{"bob", "carol"}, store.rows[7].PingedReviewers)
+	assert.Equal(t, "👀 Review requested: <@42>", pub.sent[1].Content)
+	assert.Equal(t, []string{"42"}, pub.sent[1].AllowedMentions.Users)
+	assert.Empty(t, client.getCalls, "a review request needs no PR details")
+}
+
+func TestPullRequestNotifierAnnouncesReviewers(t *testing.T) {
+	t.Parallel()
+	pr := ghPR(8, "open", false)
+	pr.RequestedReviewers = []string{"Carol"}
+	pr.RequestedTeams = []string{"mentors"}
+	store := &fakePRStore{rows: map[int]data.GitHubPullRequest{}, polledAt: &prMarker, identities: map[string]string{"carol": "42"}}
+	pub := &fakePublisher{}
+	w := newTestNotifier(&fakePRClient{prs: []github.PullRequest{pr}}, store, pub)
+
+	w.pollAll(context.Background())
+	require.Len(t, pub.sent, 1)
+	assert.Equal(t, "<@&role>\n👀 Review requested: <@42>, o/mentors", pub.sent[0].Content)
+	assert.Equal(t, []string{"42"}, pub.sent[0].AllowedMentions.Users)
+	assert.Equal(t, []string{"Carol", "o/mentors"}, store.rows[8].PingedReviewers)
 }

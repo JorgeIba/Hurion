@@ -150,6 +150,21 @@ func (mr *MockAuthorizerMockRecorder) CanManageClasses(actor any, classCodes ...
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CanManageClasses", reflect.TypeOf((*MockAuthorizer)(nil).CanManageClasses), varargs...)
 }
 
+// CanManageGitHubIdentities mocks base method.
+func (m *MockAuthorizer) CanManageGitHubIdentities(actor service_model.Actor) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CanManageGitHubIdentities", actor)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CanManageGitHubIdentities indicates an expected call of CanManageGitHubIdentities.
+func (mr *MockAuthorizerMockRecorder) CanManageGitHubIdentities(actor any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CanManageGitHubIdentities", reflect.TypeOf((*MockAuthorizer)(nil).CanManageGitHubIdentities), actor)
+}
+
 // CanUnlinkClassResources mocks base method.
 func (m *MockAuthorizer) CanUnlinkClassResources(actor service_model.Actor) (bool, error) {
 	m.ctrl.T.Helper()
