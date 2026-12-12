@@ -1122,3 +1122,59 @@ func (db *DB) GetACValidationData(targets []ACKey) (map[ACKey]ACValidationData, 
 	}
 	return validationDataByAC, nil
 }
+
+func (db *DB) GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, error) {
+	query := `
+		SELECT repo, pr_number, state, channel_id, message_id, thread_id, updated_at
+		FROM github_pull_requests
+		WHERE repo = ?
+		ORDER BY pr_number
+	`
+	rows, err := db.conn.Query(query, repo)
+	if err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("could not get pull requests for repo %s", repo), err)
+	}
+	defer rows.Close()
+
+	var prs []GitHubPullRequest
+	for rows.Next() {
+		var pr GitHubPullRequest
+		if err := rows.Scan(&pr.Repo, &pr.PRNumber, &pr.State, &pr.ChannelID, &pr.MessageID, &pr.ThreadID, &pr.UpdatedAt); err != nil {
+			return nil, dataerr.NewQueryError(fmt.Sprintf("could not scan pull request for repo %s", repo), err)
+		}
+		prs = append(prs, pr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("error iterating pull requests for repo %s", repo), err)
+	}
+	return prs, nil
+}
+
+// UpsertGitHubPullRequests writes all rows in one transaction so a baseline is never half-recorded.
+func (db *DB) UpsertGitHubPullRequests(rows []GitHubPullRequest) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return dataerr.NewQueryError("could not begin pull request upsert", err)
+	}
+	defer tx.Rollback()
+
+	query := `
+		INSERT INTO github_pull_requests (repo, pr_number, state, channel_id, message_id, thread_id, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(repo, pr_number) DO UPDATE SET
+			state = excluded.state,
+			channel_id = excluded.channel_id,
+			message_id = excluded.message_id,
+			thread_id = excluded.thread_id,
+			updated_at = excluded.updated_at
+	`
+	for _, pr := range rows {
+		if _, err := tx.Exec(query, pr.Repo, pr.PRNumber, pr.State, pr.ChannelID, pr.MessageID, pr.ThreadID, pr.UpdatedAt.UTC()); err != nil {
+			return dataerr.NewQueryError(fmt.Sprintf("could not upsert pull request %s#%d", pr.Repo, pr.PRNumber), err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return dataerr.NewQueryError("could not commit pull request upsert", err)
+	}
+	return nil
+}

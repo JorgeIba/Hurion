@@ -22,6 +22,7 @@ type QueryDatastore interface {
 	GetAllClasses() ([]Class, error)
 	HasUserSolvedProblem(userID string, problemID int64) (bool, error)
 	GetACValidationData(targets []ACKey) (map[ACKey]ACValidationData, error)
+	GetGitHubPullRequestsByRepo(repo string) ([]GitHubPullRequest, error)
 }
 
 type UpdateDataStore interface {
@@ -45,6 +46,7 @@ type UpdateDataStore interface {
 	ReplaceProblemByProblemID(problemID int64, problem Problem) error
 	PatchProblemByProblemID(problemID int64, patch ProblemPatch) error
 	ExterminateUser(userID string) error
+	UpsertGitHubPullRequests(rows []GitHubPullRequest) error
 }
 
 //go:generate go tool mockgen -destination=mock_data/mock_datastore.go -package=mock_data . DataStore

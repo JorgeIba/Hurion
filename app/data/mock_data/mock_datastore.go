@@ -423,6 +423,21 @@ func (mr *MockDataStoreMockRecorder) GetClassroomsByClassCode(classCode any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetClassroomsByClassCode", reflect.TypeOf((*MockDataStore)(nil).GetClassroomsByClassCode), classCode)
 }
 
+// GetGitHubPullRequestsByRepo mocks base method.
+func (m *MockDataStore) GetGitHubPullRequestsByRepo(repo string) ([]data.GitHubPullRequest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetGitHubPullRequestsByRepo", repo)
+	ret0, _ := ret[0].([]data.GitHubPullRequest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetGitHubPullRequestsByRepo indicates an expected call of GetGitHubPullRequestsByRepo.
+func (mr *MockDataStoreMockRecorder) GetGitHubPullRequestsByRepo(repo any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetGitHubPullRequestsByRepo", reflect.TypeOf((*MockDataStore)(nil).GetGitHubPullRequestsByRepo), repo)
+}
+
 // GetPendingConfirmation mocks base method.
 func (m *MockDataStore) GetPendingConfirmation(messageID string) (string, int64, error) {
 	m.ctrl.T.Helper()
@@ -643,4 +658,18 @@ func (m *MockDataStore) ReplaceProblemByProblemID(problemID int64, problem data.
 func (mr *MockDataStoreMockRecorder) ReplaceProblemByProblemID(problemID, problem any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceProblemByProblemID", reflect.TypeOf((*MockDataStore)(nil).ReplaceProblemByProblemID), problemID, problem)
+}
+
+// UpsertGitHubPullRequests mocks base method.
+func (m *MockDataStore) UpsertGitHubPullRequests(rows []data.GitHubPullRequest) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpsertGitHubPullRequests", rows)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpsertGitHubPullRequests indicates an expected call of UpsertGitHubPullRequests.
+func (mr *MockDataStoreMockRecorder) UpsertGitHubPullRequests(rows any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertGitHubPullRequests", reflect.TypeOf((*MockDataStore)(nil).UpsertGitHubPullRequests), rows)
 }
