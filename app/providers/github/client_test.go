@@ -168,3 +168,55 @@ func TestListPullRequests(t *testing.T) {
 		})
 	}
 }
+
+func TestGetPullRequest(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		want    PullRequestDetails
+		wantErr bool
+	}{
+		{
+			name:   "maps merged_by and line counts",
+			status: http.StatusOK,
+			body:   `{"number":7,"additions":12,"deletions":3,"merged_by":{"login":"bob"}}`,
+			want:   PullRequestDetails{MergedBy: "bob", Additions: 12, Deletions: 3},
+		},
+		{
+			name:   "leaves MergedBy empty for an unmerged PR",
+			status: http.StatusOK,
+			body:   `{"number":7,"additions":1,"deletions":0,"merged_by":null}`,
+			want:   PullRequestDetails{Additions: 1},
+		},
+		{
+			name:    "returns an error on a non-200 response",
+			status:  http.StatusNotFound,
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/repos/o/r/pulls/7", r.URL.Path)
+				assert.Equal(t, "Bearer secret", r.Header.Get("Authorization"))
+				w.WriteHeader(tt.status)
+				fmt.Fprint(w, tt.body)
+			}))
+			defer server.Close()
+
+			client := NewClient("secret")
+			client.BaseURL = server.URL
+			got, err := client.GetPullRequest(context.Background(), "o/r", 7)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

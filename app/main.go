@@ -17,6 +17,7 @@ import (
 	"github.com/JorgeIba/Hurion/app/infrastructure/storage"
 	"github.com/JorgeIba/Hurion/app/logger"
 	"github.com/JorgeIba/Hurion/app/providers"
+	"github.com/JorgeIba/Hurion/app/providers/github"
 	"github.com/JorgeIba/Hurion/app/script"
 	"github.com/JorgeIba/Hurion/app/services"
 	"github.com/JorgeIba/Hurion/app/workers"
@@ -183,6 +184,16 @@ func main() {
 			log.Fatalf("Error opening Discord session: %v", err)
 		}
 		defer session.Close()
+
+		if gh := cfg.GitHubNotifications; gh != nil {
+			githubToken := os.Getenv("GITHUB_TOKEN")
+			if githubToken == "" {
+				logger.Log.Warn("GITHUB_TOKEN is empty: GitHub allows only 60 unauthenticated requests per hour")
+			}
+			notifier := workers.NewPullRequestNotifier(*gh, github.NewClient(githubToken), db, dispatcher.NewDiscordChannelPublisher(session))
+			notifier.Start()
+			defer notifier.Stop()
+		}
 
 		// Protect session shutdown
 		defer func() {
