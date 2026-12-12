@@ -49,6 +49,8 @@ Each entry under `github_notifications.repos` supports:
 
 When the feature is first enabled, the pull requests that already exist are recorded without being announced.
 
+The notifier runs only when the bot runs as the online daemon. In the configured channel, the bot needs these Discord permissions: View Channel, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads, and Manage Threads (to archive threads). To ping `mention_role_id`, the bot also needs the "Mention @everyone, @here, and All Roles" permission, or the role must be mentionable. Without `GITHUB_TOKEN`, GitHub allows only 60 requests per hour, and the bot logs a warning at startup.
+
 Use quoted strings for Discord IDs. To create classes and link the configured channels and student roles during startup, run the bot with `--seed`; this does not create Discord roles, channels, or problems. Configuration changes take effect after restarting Hurion. Mentor-role overrides load at startup without `--seed` and do not require a database migration. To limit the global mentor role's access to a class, define an override for that class; classes without an override continue to use the global role.
 
 ## Environment variable index

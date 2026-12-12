@@ -53,6 +53,8 @@ New env var: `GITHUB_TOKEN` (fine-grained PAT, read-only "Pull requests" on the 
 - `GET /repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=50`. Page until `updated_at` is older than the last successful poll.
 - Use the `ETag` / `If-None-Match` headers. An unchanged poll returns 304, which does not count against the rate limit.
 - On 403/429, back off using the rate-limit headers.
+- `github_repo_polls.polled_at` is the "since" watermark. After a poll whose events were all delivered, it moves to that poll's start time. Each poll fetches PRs updated since `polled_at` minus 5 minutes (clock skew margin). The ETag is kept in memory only.
+- After a message is posted, later failures for that event (thread start, embed edit, archive) are only logged, so a retry never posts twice.
 
 ### Data
 
@@ -71,7 +73,8 @@ CREATE TABLE IF NOT EXISTS github_pull_requests (
 );
 
 -- A row means the repo's baseline was saved. The baseline's PR rows and this
--- marker are written in one transaction.
+-- marker are written in one transaction. polled_at then advances after each
+-- fully delivered poll and is the "since" watermark.
 CREATE TABLE IF NOT EXISTS github_repo_polls (
     repo TEXT PRIMARY KEY,
     polled_at TIMESTAMP NOT NULL
@@ -88,7 +91,7 @@ Writes to these tables do not trigger scoreboard exports.
 | Data | Queries for `github_pull_requests` on `DataStore`, plus mocks (`make generate`). |
 | Service | `services/pull_request_service.go` — pure diff: (stored rows, fetched PRs) → events `Announce` (opened non-draft, or became ready), `Merged`, `Closed`. Most of the tests go here. |
 | Presentation | `presentation/discord/pull_request.go` — embed and thread messages. |
-| Delivery | The `Dispatcher` is fire-and-forget, but we need the message ID back to start the thread. Add a small synchronous `ChannelPublisher` in `dispatcher/` (`Send`, `StartThread`, `Edit`). |
+| Delivery | The `Dispatcher` is fire-and-forget, but we need the message ID back to start the thread. Add a small synchronous `ChannelPublisher` in `dispatcher/` (`SendMessage`, `StartThread`, `EditMessage`, `ArchiveThread`). Threads are channels, so posts in a thread use `SendMessage`. Any Discord 4xx except 429 is a permanent error. |
 | Worker | `workers/pr_notifier.go` — ticker loop with `Start/Stop`, like `ScoreboardExporterWorker`. Started only in `ModeOnlineDaemon`, when the config section exists. |
 
 Discord permissions needed in the channel: View Channel, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads (to archive), Mention the role (or make the role mentionable).

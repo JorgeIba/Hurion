@@ -101,6 +101,15 @@ Business validation belongs in services; transport parsing, external identity lo
 
 Command-specific workflows and input formats are documented in the [Command Reference](COMMANDS.md) and [Mentor JSON Batch Guide](MENTOR_BATCHES.md).
 
+## GitHub PR Notifier
+
+`workers/pr_notifier.go` runs only in online daemon mode, and only when `github_notifications` is configured (see [Configuration](CONFIGURATION.md)). Every `poll_interval` it lists each repository's pull requests through `providers/github`, compares them with `github_pull_requests` using `services.DiffPullRequests`, and delivers the resulting events in order through `dispatcher.ChannelPublisher`. Unlike the `Dispatcher`, the publisher is synchronous, so the worker gets the message and thread IDs back and stores them. Messages are built in `presentation/discord/pull_request.go`.
+
+- The first poll of a repository records its pull requests without posting.
+- A new pull request gets a message that pings the configured role and a public thread. A merge is posted in the thread, the message is marked "Merged", and the thread is archived. A close archives the thread without a post.
+- Each event's row is saved only after the event is delivered. A permanent Discord error (any 4xx except 429, such as missing permission or a deleted message) is logged and the row is saved. A transient error leaves the poll marker and ETag unchanged, so the next poll retries the events that were not delivered.
+- `github_repo_polls.polled_at` is the "since" watermark. It moves to the poll's start time only when every event of that poll was delivered. Each poll fetches pull requests updated since `polled_at` minus 5 minutes, so the watermark also holds across restarts.
+
 ---
 
 ## Domain Concepts

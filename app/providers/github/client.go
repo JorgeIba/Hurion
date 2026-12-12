@@ -89,21 +89,12 @@ func (c *Client) ListPullRequests(ctx context.Context, repo string, since time.T
 		newETag string
 	)
 	for first := true; url != ""; first = false {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return nil, "", err
-		}
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-		if c.Token != "" {
-			req.Header.Set("Authorization", "Bearer "+c.Token)
-		}
 		// Only the first page can tell us nothing changed; later pages shift as PRs update.
-		if first && etag != "" {
-			req.Header.Set("If-None-Match", etag)
+		pageETag := ""
+		if first {
+			pageETag = etag
 		}
-
-		page, next, respETag, err := c.fetchPage(req)
+		page, next, respETag, err := c.fetchPage(ctx, url, pageETag)
 		if err != nil {
 			return nil, "", err
 		}
@@ -121,24 +112,77 @@ func (c *Client) ListPullRequests(ctx context.Context, repo string, since time.T
 	return result, newETag, nil
 }
 
-func (c *Client) fetchPage(req *http.Request) (page []PullRequest, next, etag string, err error) {
+// PullRequestDetails holds the single-PR fields the list endpoint does not return.
+type PullRequestDetails struct {
+	MergedBy  string // login; empty until merged
+	Additions int
+	Deletions int
+}
+
+// GetPullRequest fetches one PR's merge author and line counts.
+func (c *Client) GetPullRequest(ctx context.Context, repo string, number int) (PullRequestDetails, error) {
+	resp, err := c.get(ctx, fmt.Sprintf("%s/repos/%s/pulls/%d", c.BaseURL, repo, number), "")
+	if err != nil {
+		return PullRequestDetails{}, err
+	}
+	defer resp.Body.Close()
+
+	var raw struct {
+		MergedBy *struct {
+			Login string `json:"login"`
+		} `json:"merged_by"`
+		Additions int `json:"additions"`
+		Deletions int `json:"deletions"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return PullRequestDetails{}, fmt.Errorf("github: decode pull request: %w", err)
+	}
+	details := PullRequestDetails{Additions: raw.Additions, Deletions: raw.Deletions}
+	if raw.MergedBy != nil {
+		details.MergedBy = raw.MergedBy.Login
+	}
+	return details, nil
+}
+
+// get sends a GET and turns every non-200 response into an error.
+func (c *Client) get(ctx context.Context, url, etag string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
 	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusOK {
+		return resp, nil
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotModified:
+		return nil, ErrNotModified
+	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
+		if retryAt, limited := rateLimitRetryAt(resp, time.Now()); limited {
+			return nil, &RateLimitError{RetryAt: retryAt}
+		}
+	}
+	return nil, fmt.Errorf("github: %s %s: %s", req.Method, req.URL.Path, resp.Status)
+}
+
+func (c *Client) fetchPage(ctx context.Context, url, etag string) (page []PullRequest, next, respETag string, err error) {
+	resp, err := c.get(ctx, url, etag)
 	if err != nil {
 		return nil, "", "", err
 	}
 	defer resp.Body.Close()
-
-	switch {
-	case resp.StatusCode == http.StatusNotModified:
-		return nil, "", "", ErrNotModified
-	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
-		if retryAt, limited := rateLimitRetryAt(resp, time.Now()); limited {
-			return nil, "", "", &RateLimitError{RetryAt: retryAt}
-		}
-		return nil, "", "", fmt.Errorf("github: %s %s: %s", req.Method, req.URL.Path, resp.Status)
-	case resp.StatusCode != http.StatusOK:
-		return nil, "", "", fmt.Errorf("github: %s %s: %s", req.Method, req.URL.Path, resp.Status)
-	}
 
 	var raw []apiPullRequest
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
