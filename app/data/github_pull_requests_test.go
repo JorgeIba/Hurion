@@ -182,10 +182,12 @@ func TestGitHubIdentities(t *testing.T) {
 	db := setupDB(t)
 	defer db.CloseDB()
 
-	require.NoError(t, db.LinkGitHubIdentity("alice", "u1"))
-	require.NoError(t, db.LinkGitHubIdentity("bob", "u2"))
-	require.NoError(t, db.LinkGitHubIdentity("alice2", "u1"), "relinking replaces the user's old login")
-	require.NoError(t, db.LinkGitHubIdentity("BOB", "u3"), "linking a login moves it from its old user, ignoring case")
+	require.NoError(t, db.LinkGitHubIdentity("alice", "u1", false))
+	require.NoError(t, db.LinkGitHubIdentity("bob", "u2", false))
+	require.NoError(t, db.LinkGitHubIdentity("alice2", "u1", false), "relinking replaces the user's old login")
+	require.NoError(t, db.LinkGitHubIdentity("alice2", "u1", false), "relinking the same login is allowed")
+	assert.IsType(t, &dataerr.RowConflictError{}, db.LinkGitHubIdentity("BOB", "u3", false), "a taken login is not moved, ignoring case")
+	require.NoError(t, db.LinkGitHubIdentity("BOB", "u3", true), "takeover moves a login from its old user")
 
 	identities, err := db.GetGitHubIdentities()
 	require.NoError(t, err)
@@ -201,4 +203,19 @@ func TestGitHubIdentities(t *testing.T) {
 	identities, err = db.GetGitHubIdentities()
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"alice2": "u1"}, identities)
+}
+
+func TestExterminateUserRemovesGitHubIdentity(t *testing.T) {
+	t.Parallel()
+	db := setupDB(t)
+	defer db.CloseDB()
+	require.NoError(t, db.EnsureUser(User{UserID: "u1", DisplayName: "u1"}))
+	require.NoError(t, db.LinkGitHubIdentity("alice", "u1", false))
+	require.NoError(t, db.LinkGitHubIdentity("bob", "u2", false))
+
+	require.NoError(t, db.ExterminateUser("u1"))
+
+	identities, err := db.GetGitHubIdentities()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"bob": "u2"}, identities)
 }

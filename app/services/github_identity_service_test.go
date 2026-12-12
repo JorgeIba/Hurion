@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/JorgeIba/Hurion/app/customerr/dataerr"
 	"github.com/JorgeIba/Hurion/app/customerr/serviceerr"
 	"github.com/JorgeIba/Hurion/app/data/mock_data"
 	"github.com/JorgeIba/Hurion/app/services/mock_services"
@@ -14,28 +15,26 @@ import (
 
 func TestGitHubIdentityServiceLink(t *testing.T) {
 	t.Parallel()
+	conflict := dataerr.NewRowConflictError("taken", nil)
 	tests := []struct {
-		name       string
-		target     string
-		login      string
-		identities map[string]string
-		admin      *bool // nil: the authorizer must not be asked
-		wantLink   string
-		wantErr    error
+		name    string
+		target  string
+		login   string
+		links   []error // results of each LinkGitHubIdentity call: first without, then with takeover
+		admin   *bool   // nil: the authorizer must not be asked
+		wantErr error
 	}{
-		{name: "a user links themselves, lowercased", target: "me", login: " Alice-B ", wantLink: "alice-b"},
-		{name: "relinking replaces the user's old login", target: "me", login: "new", identities: map[string]string{"old": "me"}, wantLink: "new"},
-		{name: "relinking the same login is allowed", target: "me", login: "alice", identities: map[string]string{"alice": "me"}, wantLink: "alice"},
-		{name: "a login linked to another user is rejected", target: "me", login: "alice", identities: map[string]string{"alice": "other"}, admin: new(false), wantErr: &serviceerr.ConflictError{}},
-		{name: "an admin may take over a linked login", target: "me", login: "alice", identities: map[string]string{"alice": "other"}, admin: new(true), wantLink: "alice"},
+		{name: "a user links themselves, lowercased", target: "me", login: " Alice-B ", links: []error{nil}},
+		{name: "a login linked to another user is rejected", target: "me", login: "alice", links: []error{conflict}, admin: new(false), wantErr: &serviceerr.ConflictError{}},
+		{name: "an admin may take over a linked login", target: "me", login: "alice", links: []error{conflict, nil}, admin: new(true)},
 		{name: "a non-admin cannot link another user", target: "other", login: "alice", admin: new(false), wantErr: &serviceerr.PermissionDeniedError{}},
-		{name: "an admin links another user", target: "other", login: "alice", admin: new(true), wantLink: "alice"},
+		{name: "an admin links another user with takeover", target: "other", login: "alice", links: []error{nil}, admin: new(true)},
+		{name: "a write failure is internal", target: "me", login: "alice", links: []error{errors.New("db down")}, wantErr: &serviceerr.InternalError{}},
+		{name: "accepts old-style trailing and double hyphens", target: "me", login: "a--b-", links: []error{nil}},
+		{name: "accepts 39 characters", target: "me", login: strings.Repeat("a", 39), links: []error{nil}},
 		{name: "rejects an empty login", target: "me", login: "", wantErr: &serviceerr.ValidationError{}},
 		{name: "rejects a leading hyphen", target: "me", login: "-alice", wantErr: &serviceerr.ValidationError{}},
-		{name: "rejects a trailing hyphen", target: "me", login: "alice-", wantErr: &serviceerr.ValidationError{}},
-		{name: "rejects double hyphens", target: "me", login: "a--b", wantErr: &serviceerr.ValidationError{}},
 		{name: "rejects other characters", target: "me", login: "a_b", wantErr: &serviceerr.ValidationError{}},
-		{name: "accepts 39 characters", target: "me", login: strings.Repeat("a", 39), wantLink: strings.Repeat("a", 39)},
 		{name: "rejects 40 characters", target: "me", login: strings.Repeat("a", 40), wantErr: &serviceerr.ValidationError{}},
 	}
 
@@ -45,14 +44,13 @@ func TestGitHubIdentityServiceLink(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			store := mock_data.NewMockDataStore(ctrl)
 			auth := mock_services.NewMockAuthorizer(ctrl)
-			if tt.wantErr == nil || tt.admin != nil {
-				store.EXPECT().GetGitHubIdentities().Return(tt.identities, nil)
-			}
 			if tt.admin != nil {
 				auth.EXPECT().CanManageGitHubIdentities(UserActor("me")).Return(*tt.admin, nil)
 			}
-			if tt.wantLink != "" {
-				store.EXPECT().LinkGitHubIdentity(tt.wantLink, tt.target).Return(nil)
+			wantLogin := strings.ToLower(strings.TrimSpace(tt.login))
+			for i, err := range tt.links {
+				takeover := i > 0 || tt.target != "me"
+				store.EXPECT().LinkGitHubIdentity(wantLogin, tt.target, takeover).Return(err)
 			}
 
 			err := (&GitHubIdentityService{Authorizer: auth, Datastore: store}).Link(UserActor("me"), tt.target, tt.login)

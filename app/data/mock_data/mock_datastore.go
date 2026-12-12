@@ -593,17 +593,17 @@ func (mr *MockDataStoreMockRecorder) IsRoomRegistered(roomID any) *gomock.Call {
 }
 
 // LinkGitHubIdentity mocks base method.
-func (m *MockDataStore) LinkGitHubIdentity(login, userID string) error {
+func (m *MockDataStore) LinkGitHubIdentity(login, userID string, allowTakeover bool) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LinkGitHubIdentity", login, userID)
+	ret := m.ctrl.Call(m, "LinkGitHubIdentity", login, userID, allowTakeover)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // LinkGitHubIdentity indicates an expected call of LinkGitHubIdentity.
-func (mr *MockDataStoreMockRecorder) LinkGitHubIdentity(login, userID any) *gomock.Call {
+func (mr *MockDataStoreMockRecorder) LinkGitHubIdentity(login, userID, allowTakeover any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LinkGitHubIdentity", reflect.TypeOf((*MockDataStore)(nil).LinkGitHubIdentity), login, userID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LinkGitHubIdentity", reflect.TypeOf((*MockDataStore)(nil).LinkGitHubIdentity), login, userID, allowTakeover)
 }
 
 // MarkGitHubRepoPolled mocks base method.

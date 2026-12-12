@@ -52,7 +52,7 @@ type UpdateDataStore interface {
 	ExterminateUser(userID string) error
 	UpsertGitHubPullRequests(rows []GitHubPullRequest) error
 	MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []GitHubPullRequest) error
-	LinkGitHubIdentity(login, userID string) error
+	LinkGitHubIdentity(login, userID string, allowTakeover bool) error
 	UnlinkGitHubIdentity(userID string) (bool, error)
 }
 

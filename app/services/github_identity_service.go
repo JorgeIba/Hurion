@@ -4,13 +4,15 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/JorgeIba/Hurion/app/customerr/dataerr"
 	"github.com/JorgeIba/Hurion/app/customerr/serviceerr"
 	"github.com/JorgeIba/Hurion/app/data"
 	"github.com/JorgeIba/Hurion/app/services/service_model"
 )
 
-// githubLoginPattern allows alphanumerics and single inner hyphens; length is checked separately.
-var githubLoginPattern = regexp.MustCompile(`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
+// githubLoginPattern allows alphanumerics and hyphens with no leading hyphen; old
+// accounts can have trailing or double hyphens. Length is checked separately.
+var githubLoginPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*$`)
 
 // GitHubIdentityService links Discord users to GitHub logins for reviewer pings.
 type GitHubIdentityService struct {
@@ -27,28 +29,32 @@ func (s *GitHubIdentityService) Link(actor service_model.Actor, userID, login st
 	// GitHub logins are case-insensitive; storing them lowercase keeps lookups simple.
 	login = strings.ToLower(strings.TrimSpace(login))
 	if len(login) > 39 || !githubLoginPattern.MatchString(login) {
-		return serviceerr.NewValidationError("A GitHub login has 1-39 letters, digits or single hyphens, and cannot start or end with a hyphen.", nil)
-	}
-	identities, err := s.Datastore.GetGitHubIdentities()
-	if err != nil {
-		return serviceerr.MakeGeneralError(err)
+		return serviceerr.NewValidationError("A GitHub login has 1-39 letters, digits or hyphens, and cannot start with a hyphen.", nil)
 	}
 
 	if userID != actor.ID {
 		if err := requirePermission(s.Authorizer.CanManageGitHubIdentities(actor)); err != nil {
 			return err
 		}
-	} else if owner, taken := identities[login]; taken && owner != userID {
-		admin, err := s.Authorizer.CanManageGitHubIdentities(actor)
-		if err != nil {
-			return serviceerr.NewInternalError("could not verify permissions", err)
-		}
-		if !admin {
-			return serviceerr.NewConflictError("That GitHub login is already linked to another user. Ask an admin to fix it.", nil)
-		}
+		return wrapLinkErr(s.Datastore.LinkGitHubIdentity(login, userID, true))
 	}
+	// The role lookup runs only when the login is taken; the write rechecks ownership.
+	err := s.Datastore.LinkGitHubIdentity(login, userID, false)
+	if !dataerr.IsRowConflict(err) {
+		return wrapLinkErr(err)
+	}
+	admin, err := s.Authorizer.CanManageGitHubIdentities(actor)
+	if err != nil {
+		return serviceerr.NewInternalError("could not verify permissions", err)
+	}
+	if !admin {
+		return serviceerr.NewConflictError("That GitHub login is already linked to another user. Ask an admin to fix it.", nil)
+	}
+	return wrapLinkErr(s.Datastore.LinkGitHubIdentity(login, userID, true))
+}
 
-	if err := s.Datastore.LinkGitHubIdentity(login, userID); err != nil {
+func wrapLinkErr(err error) error {
+	if err != nil {
 		return serviceerr.MakeGeneralError(err)
 	}
 	return nil

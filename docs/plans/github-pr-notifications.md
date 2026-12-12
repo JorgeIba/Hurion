@@ -107,7 +107,7 @@ Status: implemented (stage 3). Drift from the sketch below:
 The GitHub-to-Discord identity problem is real, but small:
 
 - New table `github_identities(github_login PRIMARY KEY, user_id)`.
-- `/github link <login>` lets users link themselves. Admins can link others. There is no OAuth proof, which is acceptable for a private server. Mentors can fix wrong links.
+- `/github link <login>` lets users link themselves. Admins can link others. There is no OAuth proof, which is acceptable for a private server. Admins can fix wrong links.
 - When `requested_reviewers` on a PR changes, post "👀 Review requested: @discord-user" in the thread. Unlinked logins are shown as plain text.
 
 This builds on the same poller and table. It does not change v1, so it can wait.

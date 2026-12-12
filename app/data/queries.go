@@ -955,11 +955,21 @@ func (db *DB) HasUserSolvedProblem(userID string, problemID int64) (bool, error)
 }
 
 func (db *DB) ExterminateUser(userID string) error {
-	query := "DELETE FROM users WHERE user_id = ?"
-	if _, err := db.conn.Exec(query, userID); err != nil {
-		return dataerr.NewQueryError(fmt.Sprintf("could not exterminate user %s", userID), err)
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return dataerr.NewQueryError(fmt.Sprintf("could not begin exterminating user %s", userID), err)
 	}
+	defer tx.Rollback()
 
+	// github_identities has no foreign key to users, so it is not cascaded.
+	for _, query := range []string{"DELETE FROM github_identities WHERE user_id = ?", "DELETE FROM users WHERE user_id = ?"} {
+		if _, err := tx.Exec(query, userID); err != nil {
+			return dataerr.NewQueryError(fmt.Sprintf("could not exterminate user %s", userID), err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return dataerr.NewQueryError(fmt.Sprintf("could not commit exterminating user %s", userID), err)
+	}
 	return nil
 }
 
@@ -1264,13 +1274,25 @@ func (db *DB) GetGitHubIdentities() (map[string]string, error) {
 	return identities, nil
 }
 
-// LinkGitHubIdentity links login to userID, replacing the user's old login and any other user's link to login.
-func (db *DB) LinkGitHubIdentity(login, userID string) error {
+// LinkGitHubIdentity links login to userID, replacing the user's old login. When login
+// is linked to another user it returns a RowConflictError, unless allowTakeover moves it.
+func (db *DB) LinkGitHubIdentity(login, userID string, allowTakeover bool) error {
 	tx, err := db.conn.Begin()
 	if err != nil {
 		return dataerr.NewQueryError("could not begin GitHub identity link", err)
 	}
 	defer tx.Rollback()
+
+	if !allowTakeover {
+		var owner string
+		err := tx.QueryRow(`SELECT user_id FROM github_identities WHERE github_login = ?`, login).Scan(&owner)
+		switch {
+		case err == nil && owner != userID:
+			return dataerr.NewRowConflictError(fmt.Sprintf("GitHub login %s is linked to another user", login), nil)
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return dataerr.NewQueryError(fmt.Sprintf("could not check GitHub login %s", login), err)
+		}
+	}
 
 	if _, err := tx.Exec(`DELETE FROM github_identities WHERE user_id = ? OR github_login = ?`, userID, login); err != nil {
 		return dataerr.NewQueryError(fmt.Sprintf("could not clear GitHub identity for user %s", userID), err)

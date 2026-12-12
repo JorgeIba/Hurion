@@ -12,14 +12,29 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+// privateResponder records private replies and edits of a deferred private reply.
 type privateResponder struct {
 	dispatcher.InteractionResponder
+	deferred bool
 	messages []string
 }
 
 func (r *privateResponder) RespondPrivately(_ *discordgo.Interaction, message string) error {
 	r.messages = append(r.messages, message)
 	return nil
+}
+
+func (r *privateResponder) Respond(_ *discordgo.Interaction, response *discordgo.InteractionResponse) error {
+	r.deferred = response.Type == discordgo.InteractionResponseDeferredChannelMessageWithSource &&
+		response.Data.Flags == discordgo.MessageFlagsEphemeral
+	return nil
+}
+
+func (r *privateResponder) EditResponse(_ *discordgo.Interaction, edit *discordgo.WebhookEdit) (*discordgo.Message, error) {
+	if r.deferred && edit.AllowedMentions != nil && len(edit.AllowedMentions.Parse) == 0 {
+		r.messages = append(r.messages, *edit.Content)
+	}
+	return nil, nil
 }
 
 func githubEvent(subcommand string, options ...*discordgo.ApplicationCommandInteractionDataOption) *discordgo.InteractionCreate {
@@ -43,14 +58,14 @@ func TestGitHubInteractions(t *testing.T) {
 		handle func(*GitHubInteractionController, *discordgo.InteractionCreate)
 		setup  func(*mock_data.MockDataStore, *mock_services.MockAuthorizer)
 		want   string
+		direct bool // replies without deferring
 	}{
 		{
 			name:   "link yourself",
 			event:  githubEvent("link", login),
 			handle: (*GitHubInteractionController).HandleLinkInteraction,
 			setup: func(store *mock_data.MockDataStore, _ *mock_services.MockAuthorizer) {
-				store.EXPECT().GetGitHubIdentities().Return(nil, nil)
-				store.EXPECT().LinkGitHubIdentity("alice", "me").Return(nil)
+				store.EXPECT().LinkGitHubIdentity("alice", "me", false).Return(nil)
 			},
 			want: "Linked GitHub login `Alice`. PR review requests will ping you.",
 		},
@@ -58,8 +73,7 @@ func TestGitHubInteractions(t *testing.T) {
 			name:   "a non-admin cannot link another user",
 			event:  githubEvent("link", login, other),
 			handle: (*GitHubInteractionController).HandleLinkInteraction,
-			setup: func(store *mock_data.MockDataStore, auth *mock_services.MockAuthorizer) {
-				store.EXPECT().GetGitHubIdentities().Return(nil, nil)
+			setup: func(_ *mock_data.MockDataStore, auth *mock_services.MockAuthorizer) {
 				auth.EXPECT().CanManageGitHubIdentities(services.UserActor("me")).Return(false, nil)
 			},
 			want: "Only admins can link or unlink another user.",
@@ -69,7 +83,7 @@ func TestGitHubInteractions(t *testing.T) {
 			event:  githubEvent("link", &discordgo.ApplicationCommandInteractionDataOption{Name: "login", Type: discordgo.ApplicationCommandOptionString, Value: "-x"}),
 			handle: (*GitHubInteractionController).HandleLinkInteraction,
 			setup:  func(*mock_data.MockDataStore, *mock_services.MockAuthorizer) {},
-			want:   "A GitHub login has 1-39 letters, digits or single hyphens, and cannot start or end with a hyphen.",
+			want:   "A GitHub login has 1-39 letters, digits or hyphens, and cannot start with a hyphen.",
 		},
 		{
 			name:   "an admin unlinks another user",
@@ -88,7 +102,8 @@ func TestGitHubInteractions(t *testing.T) {
 			setup: func(store *mock_data.MockDataStore, _ *mock_services.MockAuthorizer) {
 				store.EXPECT().GetGitHubIdentities().Return(map[string]string{"alice": "me"}, nil)
 			},
-			want: "Your GitHub login is `alice`.",
+			want:   "Your GitHub login is `alice`.",
+			direct: true,
 		},
 		{
 			name:   "whoami without a link",
@@ -97,7 +112,8 @@ func TestGitHubInteractions(t *testing.T) {
 			setup: func(store *mock_data.MockDataStore, _ *mock_services.MockAuthorizer) {
 				store.EXPECT().GetGitHubIdentities().Return(map[string]string{}, nil)
 			},
-			want: "You have not linked a GitHub login. Use `/github link`.",
+			want:   "You have not linked a GitHub login. Use `/github link`.",
+			direct: true,
 		},
 	}
 
@@ -113,6 +129,7 @@ func TestGitHubInteractions(t *testing.T) {
 			tt.handle(NewGitHubInteractionController(services.NewServices(store, auth), responder), tt.event)
 
 			assert.Equal(t, []string{tt.want}, responder.messages)
+			assert.Equal(t, !tt.direct, responder.deferred, "link and unlink defer privately first")
 		})
 	}
 }

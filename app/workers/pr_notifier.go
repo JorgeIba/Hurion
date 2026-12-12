@@ -202,6 +202,7 @@ func (w *PullRequestNotifier) deliver(ctx context.Context, repo bootstrap.GitHub
 			_, err := w.publisher.SendMessage(*row.ThreadID, discordpresentation.BuildReviewRequestedMessage(event.Reviewers, userIDs))
 			return row, w.publishErr(repo, pr, "request review", err)
 		}
+		w.logStepFailure(repo, pr, "request review", errors.New("the PR has no thread; the reviewers are recorded as pinged"))
 		return row, nil
 	}
 
