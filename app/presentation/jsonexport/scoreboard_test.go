@@ -15,6 +15,7 @@ func TestFormatScoreboard(t *testing.T) {
 	diff := "easy"
 	topic := "Arrays"
 	createdAt := time.Date(2026, 10, 4, 12, 30, 0, 0, time.FixedZone("offset", -6*60*60))
+	solvedAt := createdAt.Add(24 * time.Hour)
 	score := service_model.Score{
 		ProblemsByTopic: []service_model.ProblemsByTopic{
 			{
@@ -38,6 +39,7 @@ func TestFormatScoreboard(t *testing.T) {
 					DisplayName: "Alice",
 				},
 				CountProblems: 1,
+				SolvedAt:      map[int64]time.Time{101: solvedAt},
 				Problems: map[int64]bool{
 					101: true,
 				},
@@ -65,6 +67,9 @@ func TestFormatScoreboard(t *testing.T) {
 	require.Len(t, result.Users, 1)
 	assert.Equal(t, "u123", result.Users[0].UserID)
 	assert.Equal(t, []int64{101}, result.Users[0].Solved)
+	assert.Equal(t, 1, result.Users[0].SolvedCount)
+	assert.Equal(t, map[int64]time.Time{101: solvedAt.UTC()}, result.Users[0].SolvedAt)
+	assert.Contains(t, string(data), `"101": "2026-10-05T18:30:00Z"`)
 }
 
 func TestFormatScoreboard_EmptyClass_ReturnsEmptyJSONArrays(t *testing.T) {
@@ -106,6 +111,7 @@ func TestFormatScoreboard_MultipleSolvedProblems_AggregatesSolvedIDs(t *testing.
 	data, err := FormatScoreboard("cs102", "CS 102", score)
 	require.NoError(t, err)
 
+	assert.Contains(t, string(data), `"solvedAt": {}`)
 	var result ScoreboardJSON
 	err = json.Unmarshal(data, &result)
 	require.NoError(t, err)

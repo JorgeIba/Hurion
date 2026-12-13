@@ -26,10 +26,11 @@ type JSONProblem struct {
 }
 
 type JSONUserScore struct {
-	UserID      string  `json:"userId"`
-	DisplayName string  `json:"displayName"`
-	SolvedCount int     `json:"solvedCount"`
-	Solved      []int64 `json:"solved"`
+	UserID      string              `json:"userId"`
+	DisplayName string              `json:"displayName"`
+	SolvedCount int                 `json:"solvedCount"`
+	Solved      []int64             `json:"solved"`
+	SolvedAt    map[int64]time.Time `json:"solvedAt"`
 }
 
 // FormatScoreboard converts domain score entities into JSON formatted bytes
@@ -52,9 +53,13 @@ func FormatScoreboard(classCode, className string, score service_model.Score) ([
 	users := make([]JSONUserScore, 0)
 	for _, uScore := range score.UserScores {
 		solved := make([]int64, 0)
+		solvedAt := make(map[int64]time.Time, len(uScore.SolvedAt))
 		for pID, isSolved := range uScore.Problems {
 			if isSolved {
 				solved = append(solved, pID)
+				if timestamp := uScore.SolvedAt[pID]; !timestamp.IsZero() {
+					solvedAt[pID] = timestamp.UTC()
+				}
 			}
 		}
 		slices.Sort(solved)
@@ -63,6 +68,7 @@ func FormatScoreboard(classCode, className string, score service_model.Score) ([
 			DisplayName: uScore.User.DisplayName,
 			SolvedCount: uScore.CountProblems,
 			Solved:      solved,
+			SolvedAt:    solvedAt,
 		})
 	}
 

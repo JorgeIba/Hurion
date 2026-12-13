@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/JorgeIba/Hurion/app/customerr/dataerr"
 	"github.com/JorgeIba/Hurion/app/customerr/serviceerr"
@@ -75,13 +76,13 @@ func (service *ScoreService) GetScoreByClassCode(classCode string) (service_mode
 		scoreUser.Problems = make(map[int64]bool)
 
 		// Set solved status
-		problemIDContainerSolvedByUser := make(map[int64]struct{})
+		scoreUser.SolvedAt = make(map[int64]time.Time, len(solvedProblemsByUser))
 		for _, problemUser := range solvedProblemsByUser {
-			problemIDContainerSolvedByUser[problemUser.ProblemID] = struct{}{}
+			scoreUser.SolvedAt[problemUser.ProblemID] = problemUser.SolvedAt
 		}
 
 		for _, problem := range allProblems {
-			if _, exists := problemIDContainerSolvedByUser[problem.ID]; exists {
+			if _, exists := scoreUser.SolvedAt[problem.ID]; exists {
 				scoreUser.Problems[problem.ID] = true
 				scoreUser.CountProblems++
 			} else {
