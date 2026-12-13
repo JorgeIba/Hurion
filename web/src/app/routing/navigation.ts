@@ -3,6 +3,7 @@ import type { Location, Path } from 'react-router';
 export const URL_PARAMS = {
   CLASS: 'class',
   TAB: 'tab',
+  WEEK: 'week',
   QUERY: 'q',
 } as const;
 

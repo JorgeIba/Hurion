@@ -14,6 +14,11 @@ export function NavigationTabs({ activeTab, onTabChange }: NavigationTabsProps) 
       icon: '🏆',
     },
     {
+      id: 'weekly',
+      label: CLASS_LABELS.TABS.WEEKLY,
+      icon: '📅',
+    },
+    {
       id: 'problems',
       label: CLASS_LABELS.TABS.PROBLEMS,
       icon: '🧩',

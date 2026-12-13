@@ -36,7 +36,7 @@ export function useQueryParam<T>(
 
 /**
  * Custom React Hook: useTabParam
- * Synchronizes the active scoreboard tab ('standings' | 'problems') with the `?tab=` URL parameter.
+ * Synchronizes the active scoreboard tab ('standings' | 'weekly' | 'problems') with the `?tab=` URL parameter.
  */
 export function useTabParam(
   defaultTab: ActiveTab = CLASS_CONFIG.DEFAULT_TAB
