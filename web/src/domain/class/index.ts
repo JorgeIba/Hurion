@@ -5,3 +5,4 @@ export * from '@/domain/class/scoreboard';
 export * from '@/domain/class/api';
 export * from '@/domain/class/filters';
 export * from '@/domain/class/parser';
+export * from '@/domain/class/weeklyStandings';
