@@ -93,7 +93,8 @@ Exported files (`<class_code>_score.json`) follow this JSON schema:
       "url": "https://leetcode.com/problems/two-sum",
       "difficulty": "easy",
       "priority": "recommended",
-      "topic": "Arrays"
+      "topic": "Arrays",
+      "createdAt": "2026-01-01T12:00:00Z"
     }
   ],
   "users": [
@@ -101,13 +102,24 @@ Exported files (`<class_code>_score.json`) follow this JSON schema:
       "userId": "123456789",
       "displayName": "Alice",
       "solvedCount": 1,
-      "solved": [101]
+      "solved": [101],
+      "solvedAt": {
+        "101": "2026-12-08T21:15:00Z"
+      }
     }
   ]
 }
 ```
 
 `difficulty` and `priority` contain canonical codes, or `null` when unassigned. Display labels belong to the frontend.
+
+### Weekly history
+
+Each user's `solvedAt` maps problem IDs to UTC timestamps from `solved_problems.solved_at`. Keys are decimal strings. Values use RFC 3339 with a trailing `Z` and optional fractional seconds. The existing primary key allows one recorded AC per user and problem. For confirmed ACs, this is the approval time.
+
+The exporter emits `{}` when no timestamps are available for a user. Older exports omit the field. The web client ignores invalid timestamps and IDs absent from `solved`. The cumulative fields `solved` and `solvedCount` remain independent of timestamp availability.
+
+The browser groups solves by local calendar week. Problem `createdAt` has no effect on this grouping. To enable history for an existing class, publish a fresh class JSON file with the updated exporter. Existing records supply the historical timestamps without a database migration.
 
 ---
 
