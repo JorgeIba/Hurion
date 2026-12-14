@@ -1,7 +1,8 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { URL_PARAMS } from '@/app/routing/navigation';
 import { useQueryParam } from '@/app/routing/useQueryParam';
 import {
+  localMonday,
   getWeeklyMondays,
   getWeeklyStandings,
   type Problem,
@@ -36,12 +37,43 @@ function weekOption(start: Date) {
   };
 }
 
+function useCurrentMonday() {
+  const [monday, setMonday] = useState(() => localMonday(new Date()).getTime());
+
+  useEffect(() => {
+    let timer: number;
+    function refresh() {
+      window.clearTimeout(timer);
+      const start = localMonday(new Date());
+      setMonday(start.getTime());
+      // Calendar arithmetic keeps the next boundary at local midnight across DST.
+      const next = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      timer = window.setTimeout(refresh, next.getTime() - Date.now());
+    }
+
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+    };
+  }, []);
+
+  return monday;
+}
+
 export function WeeklyStandingsView({
   users,
   problems,
   priorityPresentation,
 }: WeeklyProps) {
-  const weeks = useMemo(() => getWeeklyMondays(users)?.map(weekOption), [users]);
+  const monday = useCurrentMonday();
+  const weeks = useMemo(
+    () => getWeeklyMondays(users, new Date(monday))?.map(weekOption),
+    [users, monday]
+  );
   const [week, setWeek] = useQueryParam(URL_PARAMS.WEEK, (raw) => raw ?? '', '');
   const index = Math.max(0, weeks?.findIndex((option) => option.key === week) ?? 0);
   const selected = weeks?.[index];

@@ -677,6 +677,51 @@ describe('weekly standings', () => {
       },
     });
   }
+  it('follows the current week at local Monday midnight without a data change', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 0, 11, 23, 59, 59));
+      withHistory();
+      await mount('/?tab=weekly');
+      const select = panel().querySelector('select')!;
+      expect(select.value).toBe('2026-01-05');
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(select.value).toBe('2026-01-12');
+      expect(panel().textContent).toContain('No problems solved');
+      expect(router.state.location.search).toBe('?tab=weekly');
+      act(() => {
+        vi.advanceTimersByTime(7 * 24 * 60 * 60 * 1000);
+      });
+      expect(select.value).toBe('2026-01-19');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('catches up on resume while keeping the selected week', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 0, 11, 23, 59));
+      withHistory();
+      await mount('/?tab=weekly&week=2026-01-05');
+      const select = panel().querySelector('select')!;
+      const next = panel().querySelector<HTMLButtonElement>('[aria-label="Next week"]')!;
+      expect(next.disabled).toBe(true);
+      vi.setSystemTime(new Date(2026, 0, 20, 12));
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(select.options[0].value).toBe('2026-01-19');
+      expect(select.value).toBe('2026-01-05');
+      expect(next.disabled).toBe(false);
+      expect(panel().querySelector('.weekly-row')?.textContent).toBe('1👑a2');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens the tab for legacy data without inventing scores', async () => {
     await mount('/');
     const tab = container.querySelector<HTMLButtonElement>('#tab-weekly')!;
