@@ -1120,6 +1120,14 @@ body {
   flex-shrink: 0;
 }
 
+.problem-list-topic {
+  max-width: 35%;
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
 .problem-list-details {
   flex: 1;
   min-width: 0;
@@ -1997,5 +2005,165 @@ body {
   .problems-toolbar .problem-controls,
   .problems-toolbar .toolbar-right-actions {
     transition: none;
+  }
+}
+
+/* Weekly standings */
+.weekly {
+  width: min(100%, 56rem);
+  margin-inline: auto;
+  overflow-y: auto;
+  color: var(--text-primary);
+}
+.week-picker {
+  text-align: center;
+  padding: 0.5rem 0 1rem;
+  position: sticky;
+  top: 0;
+  background: var(--bg-base);
+  z-index: 1;
+}
+.week-picker span {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.week-selector {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.week-selector button,
+.week-selector select {
+  background: var(--bg-surface);
+  border: var(--border-hairline);
+  border-radius: 8px;
+  color: inherit;
+  min-height: 44px;
+  cursor: pointer;
+}
+.week-selector button {
+  width: 44px;
+  font-size: 1.5rem;
+}
+.week-selector select {
+  min-width: 0;
+  padding-inline: 0.7rem;
+  font: 600 0.875rem var(--font-heading);
+}
+.week-selector button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.week-selector button:enabled:hover,
+.week-selector select:hover {
+  border-color: var(--accent-cyan);
+}
+.weekly-list {
+  border-radius: 10px;
+  border: var(--border-hairline);
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+.weekly-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 4rem 1.25rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.weekly-grid > :first-child {
+  text-align: center;
+}
+.weekly-grid > :nth-child(3) {
+  text-align: right;
+}
+.weekly-heading,
+.weekly p {
+  color: var(--text-secondary);
+}
+.weekly p {
+  text-align: center;
+}
+.weekly-heading {
+  background: var(--bg-topic-banner);
+  font: 600 0.78rem var(--font-heading);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.weekly-student {
+  border-top: var(--border-hairline);
+}
+.weekly-row {
+  min-height: 3.25rem;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: 600 0.95rem var(--font-body);
+}
+.weekly-row:enabled {
+  cursor: pointer;
+}
+.weekly-row:disabled {
+  color: var(--text-secondary);
+}
+.weekly-row:enabled:hover,
+.weekly-row[aria-expanded="true"] {
+  background: var(--bg-row-hover);
+}
+.weekly-row:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: -2px;
+}
+.weekly-user {
+  display: grid;
+  grid-template-columns: 1.65rem 1fr;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.weekly-chevron {
+  justify-self: center;
+  width: 0.55rem;
+  height: 0.55rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.weekly-row[aria-expanded="true"] .weekly-chevron {
+  transform: rotate(225deg);
+}
+.weekly-problems {
+  background: var(--bg-base);
+  padding-inline: 1rem;
+}
+@media (max-width: 650px) {
+  .nav-tabs-container {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .nav-tab-btn {
+    flex: auto;
+    padding-inline: 0.15rem;
+  }
+  .weekly-grid {
+    grid-template-columns: 2rem minmax(0, 1fr) 3rem 1rem;
+    gap: 0.35rem;
+    padding-inline: 0.5rem;
+  }
+  .weekly-problems {
+    padding-inline: 0;
+  }
+  .week-selector select {
+    font-size: 0.78rem;
+    padding-inline: 0.25rem;
+  }
+}
+@media (max-width: 410px) {
+  .nav-tab-icon {
+    display: none;
   }
 }

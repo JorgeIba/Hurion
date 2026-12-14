@@ -3,6 +3,7 @@ package services_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/JorgeIba/Hurion/app/customerr/dataerr"
 	"github.com/JorgeIba/Hurion/app/customerr/serviceerr"
@@ -108,6 +109,7 @@ func TestScoreService_GetRawScoreByClassCode(t *testing.T) {
 }
 
 func TestScoreService_GetScoreByClassCode(t *testing.T) {
+	solvedAt := time.Date(2026, 12, 7, 6, 0, 0, 0, time.UTC)
 	t.Parallel()
 
 	tests := []struct {
@@ -132,8 +134,8 @@ func TestScoreService_GetScoreByClassCode(t *testing.T) {
 
 				m.EXPECT().GetClassByClassCode("CS101").Return(data.Class{ID: 10}, nil).AnyTimes()
 				m.EXPECT().GetAllSolvedProblemsByClass(int64(10)).Return(map[data.User][]data.SolvedProblem{
-					u1: {{ProblemID: 100}, {ProblemID: 101}, {ProblemID: 102}},
-					u2: {{ProblemID: 100}, {ProblemID: 101}},
+					u1: {{ProblemID: 100}, {ProblemID: 101, SolvedAt: solvedAt}, {ProblemID: 102}},
+					u2: {{ProblemID: 100}, {ProblemID: 101, SolvedAt: solvedAt.Add(time.Hour)}},
 					u3: {{ProblemID: 100}},
 				}, nil)
 
@@ -149,6 +151,10 @@ func TestScoreService_GetScoreByClassCode(t *testing.T) {
 				assert.Equal(t, "u1", res.UserScores[0].User.UserID)
 				assert.Equal(t, "user1", res.UserScores[0].User.DisplayName)
 				assert.Equal(t, 3, res.UserScores[0].CountProblems)
+				assert.Equal(t, solvedAt, res.UserScores[0].SolvedAt[101])
+				assert.Equal(t, solvedAt.Add(time.Hour), res.UserScores[1].SolvedAt[101])
+				assert.NotContains(t, res.UserScores[1].SolvedAt, int64(102))
+				assert.True(t, res.UserScores[0].Problems[100], "missing timestamps must not erase solves")
 				// User 2: 2 AC
 				assert.Equal(t, "u2", res.UserScores[1].User.UserID)
 				assert.Equal(t, "user2", res.UserScores[1].User.DisplayName)

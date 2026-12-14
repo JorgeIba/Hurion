@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { ClassData } from './types';
+import type { ClassData, UserScore } from './types';
 import { CLASS_CONFIG } from './constants';
 
 /**
@@ -37,6 +37,36 @@ export const apiClient = axios.create({
   },
 });
 
+// Go exports UTC timestamps with up to nine fractional digits.
+function isSolveTimestamp(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)
+  ) {
+    return false;
+  }
+  const date = new Date(value);
+  // Reject impossible dates that JavaScript rolls into the following month.
+  return (
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 19) === value.slice(0, 19)
+  );
+}
+
+function parseUserScore(user: UserScore): UserScore {
+  const { solvedAt, ...score } = user;
+  if (!solvedAt || typeof solvedAt !== 'object' || Array.isArray(solvedAt)) {
+    return score;
+  }
+
+  const timestamps: NonNullable<UserScore['solvedAt']> = {};
+  for (const id of score.solved ?? []) {
+    const timestamp = solvedAt[id];
+    if (isSolveTimestamp(timestamp)) timestamps[id] = timestamp;
+  }
+  return { ...score, solvedAt: timestamps };
+}
+
 /**
  * Domain Service: classApi
  * Provides typed methods for retrieving class export data.
@@ -49,6 +79,7 @@ export const classApi = {
         signal,
       }
     );
-    return response.data;
+    const data = response.data;
+    return data.users ? { ...data, users: data.users.map(parseUserScore) } : data;
   },
 };

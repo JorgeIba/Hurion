@@ -1,3 +1,4 @@
+import { WeeklyStandingsView } from '@/components/WeeklyStandingsView';
 import { useMemo, useState } from 'react';
 import { useScoreboardData } from '@/hooks/useScoreboardData';
 import { useClassCodeParam, useTabParam } from '@/app/routing/useQueryParam';
@@ -20,10 +21,10 @@ import { resolvePriorityPresentation } from '@/presentation/priority';
  *
  * Fetches and renders class standings or problem catalog for the active class code:
  * 1. Reads `classCode` from URL search parameters via `useClassCodeParam`.
- * 2. Reads `activeTab` from URL search parameters via `useTabParam` ('standings' | 'problems').
+ * 2. Reads `activeTab` from URL search parameters via `useTabParam` ('standings' | 'weekly' | 'problems').
  * 3. Fetches class scoreboard JSON payload via `useScoreboardData`.
  * 4. Sorts students descending by total solved AC count using `sortUsersBySolved`.
- * 5. Renders HeaderBar (with Tab Navigation) and either ScoreboardTable or ProblemsView.
+ * 5. Renders HeaderBar (with Tab Navigation) and the active class view.
  */
 function ScoreboardContent({ classCode }: { classCode: string }) {
   const [activeTab, setActiveTab] = useTabParam(CLASS_CONFIG.DEFAULT_TAB);
@@ -93,6 +94,15 @@ function ScoreboardContent({ classCode }: { classCode: string }) {
             options={options}
             onOptionsChange={setOptions}
           />
+        </div>
+        <div className="tabpanel-wrapper" hidden={activeTab !== 'weekly'}>
+          {activeTab === 'weekly' && (
+            <WeeklyStandingsView
+              users={sortedUsers}
+              problems={data.problems ?? []}
+              priorityPresentation={priorityPresentation}
+            />
+          )}
         </div>
         <div className="tabpanel-wrapper" hidden={activeTab !== 'problems'}>
           <ProblemsView

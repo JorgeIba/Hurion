@@ -41,6 +41,8 @@ export interface UserScore {
   displayName?: string;
   solvedCount?: number;
   solved?: number[];
+  /** UTC timestamps by problem ID. Absent in older exports. */
+  solvedAt?: Partial<Record<number, string>>;
 }
 
 export interface ProblemSolveStats {

@@ -1,6 +1,6 @@
 import type { ActiveTab, ProblemViewOptions } from '@/domain/class/types';
 
-export const ACTIVE_TABS = ['standings', 'problems'] as const;
+export const ACTIVE_TABS = ['standings', 'weekly', 'problems'] as const;
 
 export const DEFAULT_PROBLEM_VIEW_OPTIONS = {
   difficultyFilter: 'all',
@@ -86,6 +86,7 @@ export const CLASS_LABELS = {
   MASTERY_BADGE: '✨ 100%',
   TABS: {
     STANDINGS: 'Standings',
+    WEEKLY: 'Weekly Standings',
     PROBLEMS: 'Problems',
   },
   STATS: {

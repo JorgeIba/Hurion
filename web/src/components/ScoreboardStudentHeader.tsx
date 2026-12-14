@@ -1,3 +1,4 @@
+import { getRankPresentation } from '@/presentation/rank';
 import { CLASS_LABELS, getSolvedCount } from '@/domain/class';
 import type { SortDirection, UserScore } from '@/domain/class';
 
@@ -16,19 +17,7 @@ export function ScoreboardStudentHeader({
   sortDirection,
   onSort,
 }: ScoreboardStudentHeaderProps) {
-  let rankClass = '';
-  let crownEmoji = '';
-  if (rankIndex === 0) {
-    rankClass = 'rank-1-header';
-    crownEmoji = CLASS_LABELS.MEDALS.GOLD;
-  } else if (rankIndex === 1) {
-    rankClass = 'rank-2-header';
-    crownEmoji = CLASS_LABELS.MEDALS.SILVER;
-  } else if (rankIndex === 2) {
-    rankClass = 'rank-3-header';
-    crownEmoji = CLASS_LABELS.MEDALS.BRONZE;
-  }
-
+  const { rankClass, crownEmoji } = getRankPresentation(rankIndex + 1);
   const solvedCount = getSolvedCount(user);
   const isMastered = totalProblems > 0 && solvedCount >= totalProblems;
 

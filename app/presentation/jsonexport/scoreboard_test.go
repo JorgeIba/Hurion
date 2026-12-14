@@ -15,6 +15,7 @@ func TestFormatScoreboard(t *testing.T) {
 	diff := "easy"
 	topic := "Arrays"
 	createdAt := time.Date(2026, 10, 4, 12, 30, 0, 0, time.FixedZone("offset", -6*60*60))
+	solvedAt := createdAt.Add(24 * time.Hour)
 	score := service_model.Score{
 		ProblemsByTopic: []service_model.ProblemsByTopic{
 			{
@@ -38,6 +39,7 @@ func TestFormatScoreboard(t *testing.T) {
 					DisplayName: "Alice",
 				},
 				CountProblems: 1,
+				SolvedAt:      map[int64]time.Time{101: solvedAt},
 				Problems: map[int64]bool{
 					101: true,
 				},
@@ -65,6 +67,9 @@ func TestFormatScoreboard(t *testing.T) {
 	require.Len(t, result.Users, 1)
 	assert.Equal(t, "u123", result.Users[0].UserID)
 	assert.Equal(t, []int64{101}, result.Users[0].Solved)
+	assert.Equal(t, 1, result.Users[0].SolvedCount)
+	assert.Equal(t, map[int64]time.Time{101: solvedAt.UTC()}, result.Users[0].SolvedAt)
+	assert.Contains(t, string(data), `"101": "2026-10-05T18:30:00Z"`)
 }
 
 func TestFormatScoreboard_EmptyClass_ReturnsEmptyJSONArrays(t *testing.T) {
@@ -106,6 +111,7 @@ func TestFormatScoreboard_MultipleSolvedProblems_AggregatesSolvedIDs(t *testing.
 	data, err := FormatScoreboard("cs102", "CS 102", score)
 	require.NoError(t, err)
 
+	assert.Contains(t, string(data), `"solvedAt": {}`)
 	var result ScoreboardJSON
 	err = json.Unmarshal(data, &result)
 	require.NoError(t, err)
@@ -113,6 +119,41 @@ func TestFormatScoreboard_MultipleSolvedProblems_AggregatesSolvedIDs(t *testing.
 	require.Len(t, result.Users, 1)
 	assert.Equal(t, 2, result.Users[0].SolvedCount)
 	assert.Equal(t, []int64{101, 103}, result.Users[0].Solved)
+}
+
+func TestFormatScoreboard_OnlyExportsRecordedTimestampsForSolvedIDs(t *testing.T) {
+	// An offset can move a solve across midnight when converted to UTC.
+	recorded := time.Date(2026, 12, 6, 23, 59, 59, 123456789, time.FixedZone("offset", -6*60*60))
+	score := service_model.Score{
+		UserScores: []service_model.PairUserProblemScore{{
+			User:          service_model.User{UserID: "u123"},
+			CountProblems: 3,
+			Problems:      map[int64]bool{101: true, 102: true, 103: true, 104: false},
+			SolvedAt: map[int64]time.Time{
+				101: recorded,
+				102: {}, // Explicit zero time; 103 has no timestamp entry.
+				104: recorded,
+				105: recorded, // Not in this class's problem map.
+			},
+		}},
+	}
+
+	output, err := FormatScoreboard("cs101", "CS 101", score)
+	require.NoError(t, err)
+
+	// Decode timestamps as strings so the assertion checks the JSON wire format.
+	var result struct {
+		Users []struct {
+			Solved      []int64           `json:"solved"`
+			SolvedCount int               `json:"solvedCount"`
+			SolvedAt    map[string]string `json:"solvedAt"`
+		} `json:"users"`
+	}
+	require.NoError(t, json.Unmarshal(output, &result))
+	require.Len(t, result.Users, 1)
+	assert.Equal(t, []int64{101, 102, 103}, result.Users[0].Solved)
+	assert.Equal(t, 3, result.Users[0].SolvedCount)
+	assert.Equal(t, map[string]string{"101": "2026-12-07T05:59:59.123456789Z"}, result.Users[0].SolvedAt)
 }
 
 func TestFormatScoreboard_SolvedIDsAreDeterministic(t *testing.T) {

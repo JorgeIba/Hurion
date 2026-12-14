@@ -49,7 +49,7 @@ The interactive scoreboard runs separately from the bot. Build and serve it usin
 **Using Hurion**
 
 - [Commands reference](docs/COMMANDS.md) — commands by role.
-- [Scoreboard user guide](docs/SCOREBOARD_GUIDE.md) — standings, problems, search, filters, and sorting.
+- [Scoreboard user guide](docs/SCOREBOARD_GUIDE.md) — standings, weekly standings, problems, search, filters, and sorting.
 - [Mentor batch guide](docs/MENTOR_BATCHES.md) — JSON workflows for adding or editing problems and recording solves.
 
 **Configuration and running Hurion**

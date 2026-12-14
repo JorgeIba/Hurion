@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS solved_problems (
 
 CREATE TABLE IF NOT EXISTS pending_confirmations (
     message_id TEXT,
+    proposed_at TIMESTAMP,
     user_id TEXT,
     problem_id INTEGER,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,

@@ -656,3 +656,170 @@ describe('shared problem controls', () => {
     expect(panel().querySelector('[aria-sort="descending"]')).toBeNull();
   });
 });
+
+describe('weekly standings', () => {
+  const ac = '2026-01-07T12:00:00Z';
+  const earlier = '2025-12-24T12:00:00Z';
+  function withHistory() {
+    apiClient.defaults.adapter = async (config) => ({
+      config,
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      data: {
+        ...classData,
+        users: [
+          { userId: 'a', solved: [8, 2], solvedAt: { 8: ac, 2: ac } },
+          { userId: 'b', solved: [1, 2], solvedAt: { 1: ac, 2: ac } },
+          { userId: 'c', solved: [4], solvedAt: { 4: ac } },
+          { userId: 'd', solved: [5], solvedAt: { 5: earlier } },
+        ],
+      },
+    });
+  }
+  it('follows the current week at Mexico City Monday midnight without a data change', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-12T05:59:59Z'));
+      withHistory();
+      await mount('/?tab=weekly');
+      const select = panel().querySelector('select')!;
+      expect(panel().querySelector('#week-zone')?.textContent).toBe('Mexico City time');
+      expect(select.selectedOptions[0].textContent).toBe('Jan 5, 2026 – Jan 11, 2026');
+      expect(select.value).toBe('2026-01-05');
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(select.value).toBe('2026-01-12');
+      expect(panel().textContent).toContain('No problems solved');
+      expect(router.state.location.search).toBe('?tab=weekly');
+      act(() => {
+        vi.advanceTimersByTime(7 * 24 * 60 * 60 * 1000);
+      });
+      expect(select.value).toBe('2026-01-19');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rolls over at Mexico City midnight despite the US spring clock change', async () => {
+    vi.useFakeTimers();
+    try {
+      const start = new Date('2026-03-02T06:00:00Z');
+      const next = new Date('2026-03-09T06:00:00Z');
+      vi.setSystemTime(start);
+      withHistory();
+      await mount('/?tab=weekly');
+      const select = panel().querySelector('select')!;
+      expect(select.value).toBe('2026-03-02');
+
+      act(() => {
+        vi.advanceTimersByTime(next.getTime() - start.getTime() - 1);
+      });
+      expect(select.value).toBe('2026-03-02');
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(select.value).toBe('2026-03-09');
+      expect(router.state.location.search).toBe('?tab=weekly');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('catches up on resume while keeping the selected week', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-12T05:59:00Z'));
+      withHistory();
+      await mount('/?tab=weekly&week=2026-01-05');
+      const select = panel().querySelector('select')!;
+      const next = panel().querySelector<HTMLButtonElement>('[aria-label="Next week"]')!;
+      expect(next.disabled).toBe(true);
+      vi.setSystemTime(new Date('2026-01-20T18:00:00Z'));
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(select.options[0].value).toBe('2026-01-19');
+      expect(select.value).toBe('2026-01-05');
+      expect(next.disabled).toBe(false);
+      expect(panel().querySelector('.weekly-row')?.textContent).toBe('1👑a2');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens the tab for legacy data without inventing scores', async () => {
+    await mount('/');
+    const tab = container.querySelector<HTMLButtonElement>('#tab-weekly')!;
+    expect(tab.textContent).toContain('Weekly Standings');
+    await act(async () => tab.click());
+    expect(panel().textContent).toContain('Weekly history is unavailable');
+    expect(router.state.location.search).toContain('tab=weekly');
+  });
+
+  it('shares medals and expands independent lists in ID order', async () => {
+    withHistory();
+    await mount('/?tab=weekly&week=2026-01-05');
+    const rows = panel().querySelectorAll<HTMLButtonElement>('.weekly-row');
+    expect(Array.from(rows, (row) => row.textContent)).toEqual([
+      '1👑a2',
+      '1👑b2',
+      '3🥉c1',
+      '4d0',
+    ]);
+    expect(rows[3].disabled).toBe(true);
+    await act(async () => {
+      rows[0].click();
+      rows[1].click();
+    });
+    const lists = panel().querySelectorAll('.weekly-problems');
+    expect(lists).toHaveLength(2);
+    expect(
+      Array.from(
+        lists[0].querySelectorAll('.problem-code-badge'),
+        (node) => node.textContent
+      )
+    ).toEqual(['[#02]', '[#08]']);
+    await act(async () => rows[0].click());
+    expect(rows[0].getAttribute('aria-expanded')).toBe('false');
+    expect(rows[1].getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('navigates gaps, resets expansion and restores the week through browser history', async () => {
+    withHistory();
+    await mount('/?tab=weekly&week=2026-01-05&class=basicos#scores');
+    const click = async (selector: string) => {
+      await act(async () => panel().querySelector<HTMLButtonElement>(selector)!.click());
+    };
+    await click('.weekly-row');
+    await click('[aria-label="Previous week"]');
+    expect(panel().textContent).toContain('No problems solved');
+    expect(router.state.location.search).toContain('week=2025-12-29');
+    expect(router.state.location.search).toContain('class=basicos');
+    expect(router.state.location.hash).toBe('#scores');
+    await click('[aria-label="Next week"]');
+    expect(panel().querySelector('.weekly-problems')).toBeNull();
+    const select = panel().querySelector('select')!;
+    await act(async () => {
+      select.value = '2025-12-22';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(
+      panel().querySelector<HTMLButtonElement>('[aria-label="Previous week"]')!.disabled
+    ).toBe(true);
+    expect(panel().querySelector('.weekly-row')?.textContent).toBe('1👑d1');
+    await act(async () => router.navigate(-1));
+    expect(select.value).toBe('2026-01-05');
+  });
+
+  it('falls back to the current week for invalid links and prevents future navigation', async () => {
+    withHistory();
+    await mount('/?tab=weekly&week=bad');
+    expect(panel().querySelector('select')?.selectedIndex).toBe(0);
+    expect(
+      panel().querySelector<HTMLButtonElement>('[aria-label="Next week"]')!.disabled
+    ).toBe(true);
+  });
+});

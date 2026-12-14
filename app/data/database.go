@@ -128,6 +128,21 @@ func applySchema(conn *sql.DB) error {
 		return dataerr.NewInitializationError("could not apply schema", err)
 	}
 
+	// TODO(#149): Remove this migration once pre-migration backups are no longer needed.
+	// CREATE TABLE IF NOT EXISTS leaves pre-existing tables unchanged.
+	// Legacy proposals have no known submission time, so leave them NULL.
+	var hasProposedAt bool
+	if err := conn.QueryRow(`SELECT EXISTS (
+   SELECT 1 FROM pragma_table_info('pending_confirmations') WHERE name = 'proposed_at'
+ )`).Scan(&hasProposedAt); err != nil {
+		return dataerr.NewInitializationError("could not inspect pending confirmations", err)
+	}
+	if !hasProposedAt {
+		if _, err := conn.Exec("ALTER TABLE pending_confirmations ADD COLUMN proposed_at TIMESTAMP"); err != nil {
+			return dataerr.NewInitializationError("could not add proposal timestamp", err)
+		}
+	}
+
 	fmt.Println("Schema applied successfully")
 	return nil
 }

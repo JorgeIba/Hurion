@@ -4,6 +4,7 @@ import { getSolvedStudentsLocation } from '@/app/routing/navigation';
 import {
   Problem,
   ProblemSolveStats,
+  formatTopicTitle,
   getProblemDifficultyMetadata,
   CLASS_CONFIG,
 } from '@/domain/class';
@@ -11,36 +12,21 @@ import { PriorityLabel } from './PriorityLabel';
 import { getPriorityPresentation } from '@/presentation/priority';
 import type { PriorityPresentationTable } from '@/presentation/priorityConfig';
 
-export interface ProblemRowProps {
-  priorityPresentation: PriorityPresentationTable;
-  problem: Problem;
+interface CatalogProgress {
   stats?: ProblemSolveStats;
   totalStudents: number;
 }
 
-/**
- * ProblemRow Component
- *
- * Renders a single high-density problem row:
- * - Col 1: Monospace problem ID badge with difficulty color theme ([#01] / [#128])
- * - Col 2: Problem title with external link icon
- * - Col 3: GPU-composited class solve progress meter
- */
-export const ProblemRow = memo(function ProblemRow({
-  priorityPresentation,
-  problem,
-  stats,
-  totalStudents,
-}: ProblemRowProps) {
-  const location = useLocation();
+export type ProblemRowProps = {
+  priorityPresentation: PriorityPresentationTable;
+  problem: Problem;
+} & ({ variant: 'weekly' } | ({ variant?: 'catalog' } & CatalogProgress));
+
+export const ProblemRow = memo(function ProblemRow(props: ProblemRowProps) {
+  const { priorityPresentation, problem } = props;
   const { badgeClassName, label: diffLabel } = getProblemDifficultyMetadata(
     problem.difficulty
   );
-
-  const solvedCount = stats?.solvedCount ?? 0;
-  const effectiveTotalStudents = stats?.totalStudents ?? totalStudents;
-  const solveRate = effectiveTotalStudents > 0 ? solvedCount / effectiveTotalStudents : 0;
-  const solvePercent = Math.round(solveRate * 100);
 
   const problemTitle = problem.name || CLASS_CONFIG.DEFAULT_PROBLEM_NAME;
   const cleanUrl = problem.url?.trim();
@@ -83,33 +69,58 @@ export const ProblemRow = memo(function ProblemRow({
         />
       </div>
 
-      {/* Col 3: Class Solves Micro-Progress Pill */}
-      <Link
-        to={getSolvedStudentsLocation(location, problem.id)}
-        state={{ focusStandings: true }}
-        className="problem-list-solves-link"
-        aria-label={`View students who solved ${problemTitle}: ${solvedCount} of ${effectiveTotalStudents}`}
-        title={`View students who solved ${problemTitle}`}
-      >
-        <div
-          className="problem-list-solves-badge"
-          role="meter"
-          aria-valuenow={solvedCount}
-          aria-valuemin={0}
-          aria-valuemax={effectiveTotalStudents}
-          aria-label={`${solvedCount} of ${effectiveTotalStudents} students solved`}
-          title={`${solvedCount} of ${effectiveTotalStudents} students solved (${solvePercent}%)`}
-        >
-          <div
-            className="solves-progress-fill"
-            style={{ transform: `scaleX(${solveRate})` }}
-          />
-          <span className="solves-badge-text">
-            <strong>{solvedCount}</strong>/{effectiveTotalStudents}
-            <span className="solves-badge-percent"> ({solvePercent}%)</span>
-          </span>
-        </div>
-      </Link>
+      {props.variant === 'weekly' ? (
+        <span className="problem-list-topic">{formatTopicTitle(problem.topic)}</span>
+      ) : (
+        <ProblemProgress
+          problemId={problem.id}
+          problemTitle={problemTitle}
+          stats={props.stats}
+          totalStudents={props.totalStudents}
+        />
+      )}
     </div>
   );
 });
+
+function ProblemProgress({
+  problemId,
+  problemTitle,
+  stats,
+  totalStudents,
+}: CatalogProgress & { problemId: number; problemTitle: string }) {
+  const location = useLocation();
+  const solvedCount = stats?.solvedCount ?? 0;
+  const effectiveTotalStudents = stats?.totalStudents ?? totalStudents;
+  const solveRate = effectiveTotalStudents > 0 ? solvedCount / effectiveTotalStudents : 0;
+  const solvePercent = Math.round(solveRate * 100);
+
+  return (
+    <Link
+      to={getSolvedStudentsLocation(location, problemId)}
+      state={{ focusStandings: true }}
+      className="problem-list-solves-link"
+      aria-label={`View students who solved ${problemTitle}: ${solvedCount} of ${effectiveTotalStudents}`}
+      title={`View students who solved ${problemTitle}`}
+    >
+      <div
+        className="problem-list-solves-badge"
+        role="meter"
+        aria-valuenow={solvedCount}
+        aria-valuemin={0}
+        aria-valuemax={effectiveTotalStudents}
+        aria-label={`${solvedCount} of ${effectiveTotalStudents} students solved`}
+        title={`${solvedCount} of ${effectiveTotalStudents} students solved (${solvePercent}%)`}
+      >
+        <div
+          className="solves-progress-fill"
+          style={{ transform: `scaleX(${solveRate})` }}
+        />
+        <span className="solves-badge-text">
+          <strong>{solvedCount}</strong>/{effectiveTotalStudents}
+          <span className="solves-badge-percent"> ({solvePercent}%)</span>
+        </span>
+      </div>
+    </Link>
+  );
+}

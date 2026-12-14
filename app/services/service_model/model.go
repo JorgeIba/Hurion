@@ -188,6 +188,7 @@ type PairUserProblemScore struct {
 	User          User
 	CountProblems int
 	Problems      map[int64]bool // Map problem ID to solved status
+	SolvedAt      map[int64]time.Time
 }
 
 // Score represents the complete score information for a class

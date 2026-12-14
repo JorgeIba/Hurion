@@ -93,7 +93,8 @@ Exported files (`<class_code>_score.json`) follow this JSON schema:
       "url": "https://leetcode.com/problems/two-sum",
       "difficulty": "easy",
       "priority": "recommended",
-      "topic": "Arrays"
+      "topic": "Arrays",
+      "createdAt": "2026-01-01T12:00:00Z"
     }
   ],
   "users": [
@@ -101,13 +102,32 @@ Exported files (`<class_code>_score.json`) follow this JSON schema:
       "userId": "123456789",
       "displayName": "Alice",
       "solvedCount": 1,
-      "solved": [101]
+      "solved": [101],
+      "solvedAt": {
+        "101": "2026-12-08T21:15:00Z"
+      }
     }
   ]
 }
 ```
 
 `difficulty` and `priority` contain canonical codes, or `null` when unassigned. Display labels belong to the frontend.
+
+### Weekly history
+
+Each user's `solvedAt` maps problem IDs to UTC timestamps from `solved_problems.solved_at`. Keys are decimal strings. Values use RFC 3339 with a trailing `Z` and optional fractional seconds. The existing primary key allows one recorded AC per user and problem.
+
+On startup, Hurion adds the nullable `pending_confirmations.proposed_at` column to databases that lack it. This migration leaves existing `solved_problems` rows untouched.
+
+- A new student proposal stores the current UTC timestamp. Replacing its pending message preserves the original timestamp.
+- Approval copies the proposal timestamp into `solved_at` in the same transaction that removes the pending row. For legacy proposals with a null timestamp, approval uses the current time. Rejection records no solve.
+- Direct and batch mentor entries use insertion time. Duplicate entries preserve the existing solve and its timestamp.
+
+The exporter emits `{}` when no timestamps are available for a user. Older exports omit the field. The web client ignores invalid timestamps and IDs absent from `solved`. The cumulative fields `solved` and `solvedCount` remain independent of timestamp availability.
+
+The web client uses `America/Mexico_City` for all viewers. Each interval includes Monday midnight and excludes the following Monday midnight. The client calculates both boundaries using calendar dates to account for historical clock changes. Problem `createdAt` has no effect on this grouping.
+
+Publish a fresh class JSON file with the updated exporter to enable weekly history. When a mentor approves a proposal from an earlier week, the next export can change that week’s results.
 
 ---
 
