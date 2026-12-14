@@ -128,6 +128,7 @@ func applySchema(conn *sql.DB) error {
 		return dataerr.NewInitializationError("could not apply schema", err)
 	}
 
+	// TODO(#149): Remove this migration once pre-migration backups are no longer needed.
 	// CREATE TABLE IF NOT EXISTS leaves pre-existing tables unchanged.
 	// Legacy proposals have no known submission time, so leave them NULL.
 	var hasProposedAt bool
