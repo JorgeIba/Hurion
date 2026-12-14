@@ -33,17 +33,31 @@ Invalid problem IDs are reported below the search control. Use a positive numeri
 
 Open **Weekly Standings** to see the current week. Use the arrows to move one week at a time or pick a date range from the menu. The menu includes inactive weeks back to the earliest recorded AC. Changing weeks closes expanded rows.
 
-Each week runs from Monday at midnight through Sunday in your browser's local time. An AC at midnight on the next Monday belongs to the next week. Two viewers in different time zones may see a solve near midnight in different weeks.
+All viewers use **Mexico City time** (`America/Mexico_City`), shown below the selector. Each week begins on Monday at midnight and includes all of Sunday. An AC at exactly midnight on Monday belongs to the new week.
 
-Each distinct problem counts once, in the week Hurion recorded the AC. A problem added months ago can still count this week. For ACs requiring confirmation, Hurion records the approval time. Standings searches and catalog filters have no effect on weekly scores.
+Each problem counts once per student, regardless of when it entered the catalog. Standings searches and catalog filters have no effect on weekly scores.
+
+- **Student proposals** count only after approval. If you propose a solve on Sunday and a mentor approves it on Monday, it counts toward Sunday’s week. The previous week’s standings can therefore change.
+- **Mentor entries** count when the mentor adds them, including batch entries.
+- **Existing solves** keep their recorded dates. Older pending proposals without a recorded submission time use the approval date.
 
 Your place is one plus the number of students with a higher weekly score. For scores of 5, 5, and 4, both leaders get a crown and the third student gets bronze. Students with zero solves receive no medal. If nobody solved a problem, the view displays a message.
 
 Select a student's row to see their solves in ascending ID order. Each problem keeps its difficulty badge, link, and class-specific priority label from **Problems**, with the topic on the right. You can open several rows together.
 
-To share a specific week, copy the URL after selecting it. For example, `/?class=avanzados&tab=weekly&week=2026-12-07` opens December 7–13. The `week` value is the local Monday in `YYYY-MM-DD` format. Omitting it or providing an unavailable date opens the current week.
+To share a specific week, copy the URL after selecting it. For example, `/?class=avanzados&tab=weekly&week=2026-12-07` opens December 7–13. The `week` value is the Monday date in Mexico City, written as `YYYY-MM-DD`. An unavailable date opens the current week.
+
+With no `week` parameter, the selector advances automatically at Monday midnight and catches up when you return to the tab. A week you explicitly select stays selected.
 
 If weekly history is unavailable, the class may still be using an older export. **Standings** and **Problems** remain available.
+
+### Example from Avanzados
+
+Ana and Jorge share first place with two solves each. Carlos ranks third. Ana’s expanded row shows both problems with their priority labels and topics.
+
+![Weekly Standings on desktop with two students tied for first place](images/weekly-desktop.png)
+
+[View the same standings on mobile](images/weekly-mobile.png)
 
 ## Problems
 

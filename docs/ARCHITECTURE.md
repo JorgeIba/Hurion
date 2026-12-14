@@ -160,6 +160,7 @@ erDiagram
     }
     pending_confirmations {
         TEXT message_id
+        TIMESTAMP proposed_at
         TEXT user_id PK, FK
         INTEGER problem_id PK, FK
     }
@@ -192,7 +193,7 @@ Dangerous commands (`!remove_problem`, `!clear_class`, `!exterminate_class`, `!e
 
 For **AC proposals** (`!ac <problem_id>` by enrolled users):
 
-1. The bot adds ✅ and ❌ reactions to the user's message and records the proposal in `pending_confirmations`.
+1. The bot adds ✅ and ❌ reactions to the user's message and records the proposal in `pending_confirmations`. Replacing a pending message preserves the original `proposed_at`.
 2. A **mentor** reacts:
-   - **✅** → The AC is approved and recorded in `solved_problems`. The ✅/❌ reactions are replaced by 🎈 (**Accepted**).
+   - **✅** → Approval records the AC in `solved_problems` using the proposal timestamp. Legacy proposals without a timestamp use the approval time. The ✅/❌ reactions are replaced by 🎈 (**Accepted**).
    - **❌** → The proposal is rejected. The ✅/❌ reactions are replaced by 🗣️ (**Rejected**).

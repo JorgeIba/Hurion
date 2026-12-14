@@ -115,11 +115,19 @@ Exported files (`<class_code>_score.json`) follow this JSON schema:
 
 ### Weekly history
 
-Each user's `solvedAt` maps problem IDs to UTC timestamps from `solved_problems.solved_at`. Keys are decimal strings. Values use RFC 3339 with a trailing `Z` and optional fractional seconds. The existing primary key allows one recorded AC per user and problem. For confirmed ACs, this is the approval time.
+Each user's `solvedAt` maps problem IDs to UTC timestamps from `solved_problems.solved_at`. Keys are decimal strings. Values use RFC 3339 with a trailing `Z` and optional fractional seconds. The existing primary key allows one recorded AC per user and problem.
+
+On startup, Hurion adds the nullable `pending_confirmations.proposed_at` column to databases that lack it. This migration leaves existing `solved_problems` rows untouched.
+
+- A new student proposal stores the current UTC timestamp. Replacing its pending message preserves the original timestamp.
+- Approval copies the proposal timestamp into `solved_at` in the same transaction that removes the pending row. For legacy proposals with a null timestamp, approval uses the current time. Rejection records no solve.
+- Direct and batch mentor entries use insertion time. Duplicate entries preserve the existing solve and its timestamp.
 
 The exporter emits `{}` when no timestamps are available for a user. Older exports omit the field. The web client ignores invalid timestamps and IDs absent from `solved`. The cumulative fields `solved` and `solvedCount` remain independent of timestamp availability.
 
-The browser groups solves by local calendar week. Problem `createdAt` has no effect on this grouping. To enable history for an existing class, publish a fresh class JSON file with the updated exporter. Existing records supply the historical timestamps without a database migration.
+The web client uses `America/Mexico_City` for all viewers. Each interval includes Monday midnight and excludes the following Monday midnight. The client calculates both boundaries using calendar dates to account for historical clock changes. Problem `createdAt` has no effect on this grouping.
+
+Publish a fresh class JSON file with the updated exporter to enable weekly history. When a mentor approves a proposal from an earlier week, the next export can change that week’s results.
 
 ---
 
