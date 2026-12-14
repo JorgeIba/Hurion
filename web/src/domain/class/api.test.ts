@@ -35,6 +35,29 @@ describe('classApi solve timestamps', () => {
     });
   });
 
+  it('preserves cumulative scores when a timestamp map has no usable entries', async () => {
+    const user = {
+      ...score,
+      solvedAt: {
+        1: '2026-12-07T00:00:00+00:00',
+        2: '2026-12-07T24:00:00Z',
+        3: '2026-12-07T00:00:00.1234567890Z',
+        4: 1796601600000,
+      },
+    };
+    expect(await fetchUser(user)).toStrictEqual({ ...score, solvedAt: {} });
+  });
+
+  it('does not infer solved IDs from timestamps when the solved list is absent', async () => {
+    expect(
+      await fetchUser({
+        userId: 'old',
+        solvedCount: 1,
+        solvedAt: { 1: '2026-12-07T00:00:00Z' },
+      })
+    ).toStrictEqual({ userId: 'old', solvedCount: 1, solvedAt: {} });
+  });
+
   it.each([null, 'invalid', [123]])(
     'ignores malformed timestamp maps (%j)',
     async (solvedAt) => {

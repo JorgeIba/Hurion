@@ -121,6 +121,41 @@ func TestFormatScoreboard_MultipleSolvedProblems_AggregatesSolvedIDs(t *testing.
 	assert.Equal(t, []int64{101, 103}, result.Users[0].Solved)
 }
 
+func TestFormatScoreboard_OnlyExportsRecordedTimestampsForSolvedIDs(t *testing.T) {
+	// An offset can move a solve across midnight when converted to UTC.
+	recorded := time.Date(2026, 12, 6, 23, 59, 59, 123456789, time.FixedZone("offset", -6*60*60))
+	score := service_model.Score{
+		UserScores: []service_model.PairUserProblemScore{{
+			User:          service_model.User{UserID: "u123"},
+			CountProblems: 3,
+			Problems:      map[int64]bool{101: true, 102: true, 103: true, 104: false},
+			SolvedAt: map[int64]time.Time{
+				101: recorded,
+				102: {}, // Explicit zero time; 103 has no timestamp entry.
+				104: recorded,
+				105: recorded, // Not in this class's problem map.
+			},
+		}},
+	}
+
+	output, err := FormatScoreboard("cs101", "CS 101", score)
+	require.NoError(t, err)
+
+	// Decode timestamps as strings so the assertion checks the JSON wire format.
+	var result struct {
+		Users []struct {
+			Solved      []int64           `json:"solved"`
+			SolvedCount int               `json:"solvedCount"`
+			SolvedAt    map[string]string `json:"solvedAt"`
+		} `json:"users"`
+	}
+	require.NoError(t, json.Unmarshal(output, &result))
+	require.Len(t, result.Users, 1)
+	assert.Equal(t, []int64{101, 102, 103}, result.Users[0].Solved)
+	assert.Equal(t, 3, result.Users[0].SolvedCount)
+	assert.Equal(t, map[string]string{"101": "2026-12-07T05:59:59.123456789Z"}, result.Users[0].SolvedAt)
+}
+
 func TestFormatScoreboard_SolvedIDsAreDeterministic(t *testing.T) {
 	newScore := func(problems map[int64]bool) service_model.Score {
 		return service_model.Score{

@@ -43,6 +43,29 @@ describe('weekly calendar', () => {
 });
 
 describe('weekly standings', () => {
+  it('ranks by catalog solves with recorded times even when some users have no history', () => {
+    const users: UserScore[] = [
+      { userId: 'legacy', solved: [1, 2, 3, 4], solvedCount: 4 },
+      { userId: 'removed', solved: [99], solvedCount: 1, solvedAt: { 99: ac } },
+      participant('recorded', 1),
+    ];
+
+    expect(getWeeklyMondays(users, monday)).toEqual([monday]);
+    const rows = getWeeklyStandings(users, problems, monday);
+    expect(
+      rows.map(({ user, score, rank, problems }) => ({
+        userId: user.userId,
+        score,
+        rank,
+        ids: problems.map(({ id }) => id),
+      }))
+    ).toEqual([
+      { userId: 'recorded', score: 1, rank: 1, ids: [10] },
+      { userId: 'legacy', score: 0, rank: 2, ids: [] },
+      { userId: 'removed', score: 0, rank: 2, ids: [] },
+    ]);
+  });
+
   it.each([
     [2026, 11, 7],
     [2026, 2, 2], // US spring transition

@@ -700,6 +700,32 @@ describe('weekly standings', () => {
     }
   });
 
+  it('rolls over at local midnight after the spring clock change', async () => {
+    vi.useFakeTimers();
+    try {
+      const start = new Date(2026, 2, 2);
+      const next = new Date(2026, 2, 9);
+      vi.setSystemTime(start);
+      withHistory();
+      await mount('/?tab=weekly');
+      const select = panel().querySelector('select')!;
+      expect(select.value).toBe('2026-03-02');
+
+      act(() => {
+        vi.advanceTimersByTime(next.getTime() - start.getTime() - 1);
+      });
+      expect(select.value).toBe('2026-03-02');
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(select.value).toBe('2026-03-09');
+      expect(router.state.location.search).toBe('?tab=weekly');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('catches up on resume while keeping the selected week', async () => {
     vi.useFakeTimers();
     try {
