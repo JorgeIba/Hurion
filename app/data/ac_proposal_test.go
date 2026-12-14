@@ -2,6 +2,7 @@ package data
 
 import (
 	"testing"
+	"time"
 
 	"github.com/JorgeIba/Hurion/app/customerr/dataerr"
 	"github.com/stretchr/testify/require"
@@ -68,6 +69,9 @@ func TestACProposalConsumptionDistinguishesSuccessAbsenceAndFailure(t *testing.T
 	consumed, err := db.RemovePendingConfirmation(pending.MessageID)
 	require.NoError(t, err)
 	require.Equal(t, pending, consumed)
+	var solves int
+	require.NoError(t, db.conn.QueryRow("SELECT COUNT(*) FROM solved_problems").Scan(&solves))
+	require.Zero(t, solves)
 	consumed, err = db.RemovePendingConfirmation(pending.MessageID)
 	require.True(t, dataerr.IsNotFound(err))
 	require.Empty(t, consumed)
@@ -142,4 +146,69 @@ func TestConcurrentACProposalDecisionsHaveOneWinner(t *testing.T) {
 	solved, err := db.HasUserSolvedProblem(pending.UserID, pending.ProblemID)
 	require.NoError(t, err)
 	require.Equal(t, approved, solved)
+}
+
+func TestACApprovalUsesFirstProposalTime(t *testing.T) {
+	db, pending := proposalFixture(t)
+	var proposed time.Time
+	require.NoError(t, db.conn.QueryRow("SELECT proposed_at FROM pending_confirmations").Scan(&proposed))
+	require.WithinDuration(t, time.Now(), proposed, 10*time.Second)
+	// Sunday 23:55 in Mexico City. Approval takes place in a later week.
+	original := time.Date(2025, 1, 6, 5, 55, 0, 0, time.UTC)
+	_, err := db.conn.Exec("UPDATE pending_confirmations SET proposed_at = ?", original)
+	require.NoError(t, err)
+	pending.MessageID = "replacement"
+	written, err := db.AddPendingConfirmation(pending)
+	require.NoError(t, err)
+	require.True(t, written)
+	var count int
+	require.NoError(t, db.conn.QueryRow("SELECT COUNT(*) FROM solved_problems").Scan(&count))
+	require.Zero(t, count)
+	_, err = db.AcceptPendingConfirmation(pending.MessageID)
+	require.NoError(t, err)
+	var solved time.Time
+	require.NoError(t, db.conn.QueryRow("SELECT solved_at FROM solved_problems").Scan(&solved))
+	require.True(t, original.Equal(solved))
+}
+
+func TestLegacyProposalMigration(t *testing.T) {
+	db, pending := proposalFixture(t)
+	_, err := db.conn.Exec("ALTER TABLE pending_confirmations DROP COLUMN proposed_at")
+	require.NoError(t, err)
+	require.NoError(t, db.EnsureUser(User{UserID: "existing", DisplayName: "Existing"}))
+	_, err = db.conn.Exec("INSERT INTO solved_problems VALUES ('existing', ?, '2020-01-01 00:00:00')", pending.ProblemID)
+	require.NoError(t, err)
+	require.NoError(t, applySchema(db.conn))
+	require.NoError(t, applySchema(db.conn))
+	var unknown bool
+	require.NoError(t, db.conn.QueryRow("SELECT proposed_at IS NULL FROM pending_confirmations").Scan(&unknown))
+	require.True(t, unknown)
+	_, err = db.AcceptPendingConfirmation(pending.MessageID)
+	require.NoError(t, err)
+	var solved time.Time
+	require.NoError(t, db.conn.QueryRow("SELECT solved_at FROM solved_problems WHERE user_id = ?", pending.UserID).Scan(&solved))
+	require.WithinDuration(t, time.Now(), solved, 10*time.Second)
+	require.NoError(t, db.conn.QueryRow("SELECT solved_at FROM solved_problems WHERE user_id = 'existing'").Scan(&solved))
+	require.Equal(t, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), solved)
+}
+
+func TestMentorACUsesInsertionTimeDespitePendingProposal(t *testing.T) {
+	for _, mode := range []string{"direct", "batch"} {
+		t.Run(mode, func(t *testing.T) {
+			db, pending := proposalFixture(t)
+			_, err := db.conn.Exec("UPDATE pending_confirmations SET proposed_at = '2020-01-01 00:00:00'")
+			require.NoError(t, err)
+			if mode == "direct" {
+				require.NoError(t, db.AddAC(pending.UserID, pending.ProblemID))
+			} else {
+				_, err = db.AddACBatch([]ACKey{{UserID: pending.UserID, ProblemID: pending.ProblemID}}, nil)
+				require.NoError(t, err)
+			}
+			_, err = db.AcceptPendingConfirmation(pending.MessageID)
+			require.NoError(t, err)
+			var solved time.Time
+			require.NoError(t, db.conn.QueryRow("SELECT solved_at FROM solved_problems").Scan(&solved))
+			require.WithinDuration(t, time.Now(), solved, 10*time.Second)
+		})
+	}
 }

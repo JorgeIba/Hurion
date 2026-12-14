@@ -631,11 +631,11 @@ func (db *DB) GetClassByClassID(classID int64) (Class, error) {
 }
 
 // AddPendingConfirmation creates or replaces a pending reference only while the AC
-// is not recorded. The condition and replacement share one atomic statement.
+// is not recorded. A replacement keeps the original proposal time.
 func (db *DB) AddPendingConfirmation(confirmation PendingConfirmation) (bool, error) {
 	query := `
-		INSERT INTO pending_confirmations (message_id, user_id, problem_id)
-		SELECT ?, ?, ?
+		INSERT INTO pending_confirmations (message_id, user_id, problem_id, proposed_at)
+		SELECT ?, ?, ?, CURRENT_TIMESTAMP
 		WHERE NOT EXISTS (
 		SELECT 1 FROM solved_problems WHERE user_id = ? AND problem_id = ?
 		)
@@ -692,7 +692,7 @@ func (db *DB) GetPendingConfirmation(messageID string) (string, int64, error) {
 
 const consumePendingConfirmationSQL = `
  DELETE FROM pending_confirmations WHERE message_id = ?
- RETURNING user_id, problem_id;
+ RETURNING user_id, problem_id
 `
 
 func (db *DB) RemovePendingConfirmation(messageID string) (PendingConfirmation, error) {
@@ -719,7 +719,10 @@ func (db *DB) AcceptPendingConfirmation(messageID string) (PendingConfirmation, 
 	defer tx.Rollback()
 
 	pending := PendingConfirmation{MessageID: messageID}
-	err = tx.QueryRow(consumePendingConfirmationSQL, messageID).Scan(&pending.UserID, &pending.ProblemID)
+	// Only proposals created before the migration lack a timestamp.
+	var solvedAt string
+	err = tx.QueryRow(consumePendingConfirmationSQL+", COALESCE(proposed_at, CURRENT_TIMESTAMP)", messageID).
+		Scan(&pending.UserID, &pending.ProblemID, &solvedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PendingConfirmation{}, dataerr.NewNotFoundError("pending confirmation is no longer available", err)
 	}
@@ -730,9 +733,9 @@ func (db *DB) AcceptPendingConfirmation(messageID string) (PendingConfirmation, 
 
 	_, err = tx.Exec(`
 		INSERT INTO solved_problems (user_id, problem_id, solved_at)
-		VALUES (?, ?, CURRENT_TIMESTAMP)
+		VALUES (?, ?, ?)
 		ON CONFLICT(user_id, problem_id) DO NOTHING;
-	`, pending.UserID, pending.ProblemID)
+	`, pending.UserID, pending.ProblemID, solvedAt)
 
 	if err != nil {
 		return PendingConfirmation{}, dataerr.NewQueryError("could not record approved AC", err)
