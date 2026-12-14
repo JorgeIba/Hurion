@@ -1,3 +1,4 @@
+import { TZDateMini } from '@date-fns/tz';
 import type { Problem, UserScore } from './types';
 
 export interface WeeklyStanding {
@@ -7,14 +8,20 @@ export interface WeeklyStanding {
   rank: number;
 }
 
-export function localMonday(date: Date): Date {
-  const offset = (date.getDay() + 6) % 7;
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - offset);
+export const STANDINGS_TIME_ZONE = 'America/Mexico_City';
+
+export function standingsMonday(date: Date): Date {
+  const start = new TZDateMini(date.getTime(), STANDINGS_TIME_ZONE);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  start.setHours(0, 0, 0, 0);
+  return new Date(start.getTime());
 }
 
-// Calendar weeks can be shorter or longer than 168 hours across clock changes.
-function shiftWeek(monday: Date, weeks: number): Date {
-  return new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7 * weeks);
+// Shift calendar dates in the standings zone, including historical clock changes.
+export function shiftWeek(monday: Date, weeks: number): Date {
+  const next = new TZDateMini(monday.getTime(), STANDINGS_TIME_ZONE);
+  next.setDate(next.getDate() + 7 * weeks);
+  return new Date(next.getTime());
 }
 
 /** Newest first, including inactive weeks. Null indicates a legacy export. */
@@ -32,9 +39,9 @@ export function getWeeklyMondays(users: UserScore[], today = new Date()): Date[]
     }
   }
 
-  const first = localMonday(new Date(earliest));
+  const first = standingsMonday(new Date(earliest));
   const weeks: Date[] = [];
-  for (let week = localMonday(today); week >= first; week = shiftWeek(week, -1)) {
+  for (let week = standingsMonday(today); week >= first; week = shiftWeek(week, -1)) {
     weeks.push(week);
   }
   return weeks;
@@ -45,7 +52,7 @@ export function getWeeklyStandings(
   problems: Problem[],
   date: Date
 ): WeeklyStanding[] {
-  const start = localMonday(date);
+  const start = standingsMonday(date);
   const end = shiftWeek(start, 1);
   const byId = new Map(problems.map((problem) => [problem.id, problem]));
 

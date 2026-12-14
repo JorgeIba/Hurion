@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { UserScore } from './types';
-import { getWeeklyMondays, getWeeklyStandings, localMonday } from './weeklyStandings';
+import { getWeeklyMondays, getWeeklyStandings, standingsMonday } from './weeklyStandings';
 
 const problems = [10, 4, 3, 2, 1].map((id) => ({
   id,
   name: String(id),
   createdAt: '2020-01-01T00:00:00Z',
 }));
-const monday = new Date(2026, 11, 7);
+const monday = new Date('2026-12-07T06:00:00Z');
 const ac = monday.toISOString();
 
 function participant(userId: string, count: number): UserScore {
@@ -21,16 +21,18 @@ function participant(userId: string, count: number): UserScore {
 }
 
 describe('weekly calendar', () => {
-  it('finds the local Monday across a year boundary without changing the input', () => {
-    const sunday = new Date(2027, 0, 3, 23, 59);
-    expect(localMonday(sunday)).toEqual(new Date(2026, 11, 28));
-    expect(sunday).toEqual(new Date(2027, 0, 3, 23, 59));
+  it('finds the Mexico City Monday across a year boundary without changing the input', () => {
+    const sunday = new Date('2027-01-04T05:59:00Z');
+    expect(standingsMonday(sunday)).toEqual(new Date('2026-12-28T06:00:00Z'));
+    expect(sunday).toEqual(new Date('2027-01-04T05:59:00Z'));
   });
 
   it('includes gaps through the current week, newest first', () => {
-    expect(getWeeklyMondays([participant('a', 1)], new Date(2026, 11, 23))).toEqual([
-      new Date(2026, 11, 21),
-      new Date(2026, 11, 14),
+    expect(
+      getWeeklyMondays([participant('a', 1)], new Date('2026-12-23T06:00:00Z'))
+    ).toEqual([
+      new Date('2026-12-21T06:00:00Z'),
+      new Date('2026-12-14T06:00:00Z'),
       monday,
     ]);
   });
@@ -67,34 +69,32 @@ describe('weekly standings', () => {
   });
 
   it.each([
-    [2026, 11, 7],
-    [2026, 2, 2], // US spring transition
-    [2026, 9, 26], // US autumn transition
-  ])(
-    'uses local midnight boundaries for %i, month index %i, day %i',
-    (year, month, day) => {
-      const start = new Date(year, month, day);
-      const end = new Date(year, month, day + 7);
-      const user = {
-        userId: 'a',
-        solved: [1, 10, 2, 2, 4],
-        solvedCount: 4,
-        solvedAt: {
-          1: new Date(start.getTime() - 1).toISOString(),
-          10: start.toISOString(),
-          2: new Date(end.getTime() - 1).toISOString(),
-          4: end.toISOString(),
-        },
-      };
-      const [row] = getWeeklyStandings([user], problems, new Date(year, month, day + 6));
-      expect(row.problems.map((p) => p.id)).toEqual([2, 10]);
-      expect(row.score).toBe(2);
-      expect(
-        getWeeklyStandings([user], problems, end)[0].problems.map((p) => p.id)
-      ).toEqual([4]);
-      expect(user.solvedCount).toBe(4);
-    }
-  );
+    ['2026-12-07T06:00:00Z', '2026-12-14T06:00:00Z'],
+    ['2026-07-06T06:00:00Z', '2026-07-13T06:00:00Z'],
+    ['2022-03-28T06:00:00Z', '2022-04-04T05:00:00Z'],
+    ['2022-10-24T05:00:00Z', '2022-10-31T06:00:00Z'],
+  ])('uses Mexico City midnight from %s to %s', (from, to) => {
+    const start = new Date(from);
+    const end = new Date(to);
+    const user = {
+      userId: 'a',
+      solved: [1, 10, 2, 2, 4],
+      solvedCount: 4,
+      solvedAt: {
+        1: new Date(start.getTime() - 1).toISOString(),
+        10: start.toISOString(),
+        2: new Date(end.getTime() - 1).toISOString(),
+        4: end.toISOString(),
+      },
+    };
+    const [row] = getWeeklyStandings([user], problems, new Date(end.getTime() - 1));
+    expect(row.problems.map((p) => p.id)).toEqual([2, 10]);
+    expect(row.score).toBe(2);
+    expect(
+      getWeeklyStandings([user], problems, end)[0].problems.map((p) => p.id)
+    ).toEqual([4]);
+    expect(user.solvedCount).toBe(4);
+  });
 
   it.each([
     { scores: [5, 5, 4], ranks: [1, 1, 3] },

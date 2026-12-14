@@ -16,6 +16,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@date-fns/tz": "1.4.1",
     "@tanstack/react-table": "^9.1.2",
     "axios": "^1.19.0",
     "react": "^19.0.0",

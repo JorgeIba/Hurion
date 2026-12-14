@@ -2015,15 +2015,24 @@ body {
   overflow-y: auto;
   color: var(--text-primary);
 }
-.week-selector {
-  display: flex;
-  justify-content: center;
-  gap: 0.4rem;
+.week-picker {
+  text-align: center;
   padding: 0.5rem 0 1rem;
   position: sticky;
   top: 0;
   background: var(--bg-base);
   z-index: 1;
+}
+.week-picker span {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.week-selector {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
 }
 .week-selector button,
 .week-selector select {

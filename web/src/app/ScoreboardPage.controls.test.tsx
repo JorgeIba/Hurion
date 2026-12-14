@@ -677,13 +677,15 @@ describe('weekly standings', () => {
       },
     });
   }
-  it('follows the current week at local Monday midnight without a data change', async () => {
+  it('follows the current week at Mexico City Monday midnight without a data change', async () => {
     vi.useFakeTimers();
     try {
-      vi.setSystemTime(new Date(2026, 0, 11, 23, 59, 59));
+      vi.setSystemTime(new Date('2026-01-12T05:59:59Z'));
       withHistory();
       await mount('/?tab=weekly');
       const select = panel().querySelector('select')!;
+      expect(panel().querySelector('#week-zone')?.textContent).toBe('Mexico City time');
+      expect(select.selectedOptions[0].textContent).toBe('Jan 5, 2026 – Jan 11, 2026');
       expect(select.value).toBe('2026-01-05');
       act(() => {
         vi.advanceTimersByTime(1000);
@@ -700,11 +702,11 @@ describe('weekly standings', () => {
     }
   });
 
-  it('rolls over at local midnight after the spring clock change', async () => {
+  it('rolls over at Mexico City midnight despite the US spring clock change', async () => {
     vi.useFakeTimers();
     try {
-      const start = new Date(2026, 2, 2);
-      const next = new Date(2026, 2, 9);
+      const start = new Date('2026-03-02T06:00:00Z');
+      const next = new Date('2026-03-09T06:00:00Z');
       vi.setSystemTime(start);
       withHistory();
       await mount('/?tab=weekly');
@@ -729,13 +731,13 @@ describe('weekly standings', () => {
   it('catches up on resume while keeping the selected week', async () => {
     vi.useFakeTimers();
     try {
-      vi.setSystemTime(new Date(2026, 0, 11, 23, 59));
+      vi.setSystemTime(new Date('2026-01-12T05:59:00Z'));
       withHistory();
       await mount('/?tab=weekly&week=2026-01-05');
       const select = panel().querySelector('select')!;
       const next = panel().querySelector<HTMLButtonElement>('[aria-label="Next week"]')!;
       expect(next.disabled).toBe(true);
-      vi.setSystemTime(new Date(2026, 0, 20, 12));
+      vi.setSystemTime(new Date('2026-01-20T18:00:00Z'));
       act(() => {
         document.dispatchEvent(new Event('visibilitychange'));
       });

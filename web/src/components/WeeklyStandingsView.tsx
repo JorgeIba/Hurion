@@ -2,7 +2,9 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { URL_PARAMS } from '@/app/routing/navigation';
 import { useQueryParam } from '@/app/routing/useQueryParam';
 import {
-  localMonday,
+  standingsMonday,
+  shiftWeek,
+  STANDINGS_TIME_ZONE,
   getWeeklyMondays,
   getWeeklyStandings,
   type Problem,
@@ -20,34 +22,32 @@ interface WeeklyProps {
 }
 
 const dateFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: STANDINGS_TIME_ZONE,
   month: 'short',
   day: 'numeric',
   year: 'numeric',
 });
 
 function weekOption(start: Date) {
-  const end = new Date(start);
-  end.setDate(start.getDate() + 6);
-  const month = String(start.getMonth() + 1).padStart(2, '0');
-  const day = String(start.getDate()).padStart(2, '0');
+  const end = new Date(shiftWeek(start, 1).getTime() - 1);
+  // Mexico City midnight always falls on the same UTC calendar date.
   return {
     start,
-    key: `${start.getFullYear()}-${month}-${day}`,
+    key: start.toISOString().slice(0, 10),
     label: `${dateFormat.format(start)} – ${dateFormat.format(end)}`,
   };
 }
 
 function useCurrentMonday() {
-  const [monday, setMonday] = useState(() => localMonday(new Date()).getTime());
+  const [monday, setMonday] = useState(() => standingsMonday(new Date()).getTime());
 
   useEffect(() => {
     let timer: number;
     function refresh() {
       window.clearTimeout(timer);
-      const start = localMonday(new Date());
+      const start = standingsMonday(new Date());
       setMonday(start.getTime());
-      // Calendar arithmetic keeps the next boundary at local midnight across DST.
-      const next = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      const next = shiftWeek(start, 1);
       timer = window.setTimeout(refresh, next.getTime() - Date.now());
     }
 
@@ -91,34 +91,38 @@ export function WeeklyStandingsView({
     >
       {weeks && selected ? (
         <>
-          <div className="week-selector">
-            <button
-              type="button"
-              aria-label="Previous week"
-              disabled={index === weeks.length - 1}
-              onClick={() => setWeek(weeks[index + 1].key)}
-            >
-              ‹
-            </button>
-            <select
-              aria-label="Week"
-              value={selected.key}
-              onChange={(event) => setWeek(event.target.value)}
-            >
-              {weeks.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              aria-label="Next week"
-              disabled={index === 0}
-              onClick={() => setWeek(weeks[index - 1].key)}
-            >
-              ›
-            </button>
+          <div className="week-picker">
+            <div className="week-selector">
+              <button
+                type="button"
+                aria-label="Previous week"
+                disabled={index === weeks.length - 1}
+                onClick={() => setWeek(weeks[index + 1].key)}
+              >
+                ‹
+              </button>
+              <select
+                aria-label="Week"
+                aria-describedby="week-zone"
+                value={selected.key}
+                onChange={(event) => setWeek(event.target.value)}
+              >
+                {weeks.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                aria-label="Next week"
+                disabled={index === 0}
+                onClick={() => setWeek(weeks[index - 1].key)}
+              >
+                ›
+              </button>
+            </div>
+            <span id="week-zone">Mexico City time</span>
           </div>
           {rows[0]?.score ? (
             <div className="weekly-list" key={selected.key}>
