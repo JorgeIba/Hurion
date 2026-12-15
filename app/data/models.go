@@ -81,6 +81,17 @@ type PendingConfirmation struct {
 	ProblemID int64
 }
 
+// GitHubPullRequest is the stored notification state of one pull request.
+type GitHubPullRequest struct {
+	Repo      string
+	PRNumber  int
+	State     string  // open | draft | merged | closed
+	ChannelID *string // nil until announced
+	MessageID *string // nil = never posted
+	ThreadID  *string
+	UpdatedAt time.Time
+}
+
 // Default values for optional Problem fields
 const (
 	DefaultTopic = "General"

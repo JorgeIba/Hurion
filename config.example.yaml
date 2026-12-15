@@ -16,6 +16,17 @@ whitelist_role_ids:
   - "1111111111" # Example role ID 1
   - "2222222222" # Example role ID 2
 
+# GitHub PR notifications (Optional)
+# Polls GitHub and announces new pull requests in Discord. Remove the section to disable it.
+# Needs the GITHUB_TOKEN environment variable (read-only "Pull requests" access).
+# github_notifications:
+#   poll_interval: 60s # Optional; default 60s, minimum 30s
+#   repos:
+#     - repo: "JorgeIba/Hurion"
+#       channel_id: "5555555555" # bot-prs
+#       mention_role_id: "6666666666" # role pinged on every new PR
+#       ignore_authors: ["dependabot[bot]"] # Optional
+
 classes:
   # 1. BASICS LEVEL
   # Accessible by: Basics, Intermediate, and Advanced roles

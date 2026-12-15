@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,6 +138,161 @@ mentor_role_id: "val"
 test_mode: true
 whitelist_user_ids: []
 whitelist_role_ids: []
+`,
+			wantErr: true,
+		},
+		{
+			name: "should leave github notifications disabled when the section is missing",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+`,
+			assertFunc: func(t *testing.T, cfg Config) {
+				assert.Nil(t, cfg.GitHubNotifications)
+			},
+		},
+		{
+			name: "should load github notifications and default the poll interval",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  repos:
+    - repo: " JorgeIba/Hurion "
+      channel_id: " chan-prs "
+      mention_role_id: "role-devs"
+      ignore_authors: ["dependabot[bot]"]
+`,
+			assertFunc: func(t *testing.T, cfg Config) {
+				require.NotNil(t, cfg.GitHubNotifications)
+				assert.Equal(t, 60*time.Second, cfg.GitHubNotifications.PollInterval)
+				assert.Equal(t, []GitHubRepoConfig{{
+					Repo:          "JorgeIba/Hurion",
+					ChannelID:     "chan-prs",
+					MentionRoleID: "role-devs",
+					IgnoreAuthors: []string{"dependabot[bot]"},
+				}}, cfg.GitHubNotifications.Repos)
+			},
+		},
+		{
+			name: "should load an explicit github poll interval",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  poll_interval: 2m
+  repos:
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan"
+      mention_role_id: "role"
+`,
+			assertFunc: func(t *testing.T, cfg Config) {
+				assert.Equal(t, 2*time.Minute, cfg.GitHubNotifications.PollInterval)
+			},
+		},
+		{
+			name: "should error when the github poll interval is below the minimum",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  poll_interval: 10s
+  repos:
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan"
+      mention_role_id: "role"
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error when the github poll interval is not a duration",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  poll_interval: soon
+  repos:
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan"
+      mention_role_id: "role"
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error when github notifications list no repos",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  poll_interval: 60s
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error when a github repo is not owner/name",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  repos:
+    - repo: "Hurion"
+      channel_id: "chan"
+      mention_role_id: "role"
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error when a github repo is listed twice",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  repos:
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan"
+      mention_role_id: "role"
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan-2"
+      mention_role_id: "role"
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error when a github repo has no channel_id",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  repos:
+    - repo: "JorgeIba/Hurion"
+      mention_role_id: "role"
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error when a github repo has a blank mention_role_id",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  repos:
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan"
+      mention_role_id: "  "
+`,
+			wantErr: true,
+		},
+		{
+			name: "should error on unknown github notification keys",
+			yamlConfig: `
+admin_role_id: "val"
+mentor_role_id: "val"
+github_notifications:
+  repos:
+    - repo: "JorgeIba/Hurion"
+      channel_id: "chan"
+      mention_role_id: "role"
+      webhook: "nope"
 `,
 			wantErr: true,
 		},
