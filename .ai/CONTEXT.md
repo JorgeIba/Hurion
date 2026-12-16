@@ -11,6 +11,7 @@ Refer to these documents for specific project knowledge:
 - **[Testing Guidelines](./TESTING.md)**: Test philosophy, suite boundaries, and mandatory testing patterns.
 - **[Testing Strategy Rollout](../docs/TESTING_STRATEGY_ROLLOUT.md)**: Workflow-suite rollout plan, PR sequence, and tracking reference.
 - **[Script Runner Guide](../docs/SCRIPT_RUNNER.md)**: Writing, running, and testing command scripts offline or online.
+- **[Agent Loop: Offline Scenarios](./TESTING.md#part-5-agent-loop-offline-scenarios)**: Write a scenario, watch it fail, implement, rerun (`make scenario`, `make scenarios`).
 - **[Project README](../README.md)**: Setup, environment variables, and Docker instructions.
 
 ---
@@ -38,8 +39,8 @@ Refer to these documents for specific project knowledge:
 ## Agentic Guidelines (How to Contribute)
 1. **Surgical Changes**: Only modify what is strictly necessary. Avoid refactoring unrelated code.
 2. **Layer Integrity**: Business logic MUST stay in Services; formatting MUST stay in Presentation/Controllers.
-3. **Test-First**: Reproduce bugs with a unit or integration test before fixing.
-4. **Validation**: Run `make test` or `go fmt ./...` after every change.
+3. **Test-First**: Reproduce bugs with a scenario script (`scenarios/*.jsonl`, `make scenario`) or a unit/integration/workflow test before fixing.
+4. **Validation**: Run `make test` (and `make scenarios`) or `go fmt ./...` after every change. No local Go? Use `make test-docker` / `make scenarios-docker`.
 5. **Mocks**: If you modify interfaces, run `make generate` to update mocks.
 6. **Async Response**: Always use the `Dispatcher` for Discord messages.
 7. **Confirmation Pattern**: Follow the 👍/👎 pattern for dangerous commands as described in Architecture docs.

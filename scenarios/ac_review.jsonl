@@ -1,0 +1,66 @@
+# AC proposal review: a student proposes an AC with "!ac <id>", mentors resolve it with reactions.
+#
+#   make scenario SCRIPT=scenarios/ac_review.jsonl
+#
+# Uses the class "basics" seeded from scenarios/config.yaml (room #basicos, student role 1111111111).
+
+{"type": "setup_alias", "user_id": "2000", "alias": "mentor_pedro"}
+{"type": "setup_alias", "user_id": "3000", "alias": "student_luis"}
+{"type": "setup_alias", "user_id": "4000", "alias": "student_maria"}
+{"type": "setup_roles", "user_id": "mentor_pedro", "roles": ["9999999991"]}
+{"type": "setup_roles", "user_id": "student_luis", "roles": ["1111111111"]}
+{"type": "setup_roles", "user_id": "student_maria", "roles": ["1111111111"]}
+{"type": "setup_channel", "alias": "basicos", "channel_id": "123456"}
+
+# Problems 1 to 3
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p1 Easy Arrays - Two Sum", "executor_id": "mentor_pedro", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `1`"}
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p2 Medium Strings - Longest Substring", "executor_id": "mentor_pedro", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `2`"}
+{"type": "command", "command": "!add_problem basics http://leetcode.com/p3 Hard Graphs - Word Ladder", "executor_id": "mentor_pedro", "channel_id": "#basicos"}
+{"type": "expect", "kind": "message", "contains": "Problem ID: `3`"}
+
+# 1. A proposal puts the bot's review reactions on the student's own message and stays pending
+{"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p1"}
+{"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["✅", "❌"]}
+# A raw message ID also works as a target. Prefer "ref": inserting a command earlier shifts raw IDs.
+{"type": "check", "pending_proposal": {"target": "mock_msg_4", "user": "student_luis", "problem": 1}}
+{"type": "check", "not_solved": {"user": "student_luis", "problem": 1}}
+
+# 2. Another student cannot approve it: no output, still pending
+{"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "student_maria"}
+{"type": "expect", "none": true}
+{"type": "check", "pending_proposal": {"target": "luis_p1"}}
+{"type": "check", "not_solved": {"user": "student_luis", "problem": 1}}
+
+# 3. A mentor approves it: success reaction, review reactions removed, AC recorded
+{"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"}
+{"type": "expect", "kind": "reaction", "target": "luis_p1", "reactions": ["🎈"], "removed": ["✅", "❌"]}
+{"type": "check", "solved": {"user": "student_luis", "problem": 1}}
+{"type": "check", "no_pending_proposal": {"target": "luis_p1"}}
+
+# 4. Reacting on an already resolved proposal does nothing
+{"type": "reaction", "emoji": "✅", "target": "luis_p1", "executor_id": "mentor_pedro"}
+{"type": "expect", "none": true}
+{"type": "check", "solved": {"user": "student_luis", "problem": 1}}
+
+# 5. A second proposal rejected by a mentor
+{"type": "command", "command": "!ac 2", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_p2"}
+{"type": "expect", "kind": "reaction", "target": "luis_p2", "reactions": ["✅", "❌"]}
+{"type": "check", "pending_proposal": {"target": "luis_p2", "user": "student_luis", "problem": 2}}
+
+{"type": "reaction", "emoji": "❌", "target": "luis_p2", "executor_id": "mentor_pedro"}
+{"type": "expect", "kind": "reaction", "target": "luis_p2", "reactions": ["🗣️"], "removed": ["✅", "❌"]}
+{"type": "check", "not_solved": {"user": "student_luis", "problem": 2}}
+{"type": "check", "no_pending_proposal": {"target": "luis_p2"}}
+
+# 6. Proposing a problem that does not exist
+{"type": "command", "command": "!ac 999", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_bad"}
+{"type": "expect", "kind": "message", "contains": "Problem `999` not found"}
+{"type": "check", "no_pending_proposal": {"target": "luis_bad"}}
+{"type": "check", "not_problem_exists": {"id": 999}}
+
+# 7. Proposing a problem that is already solved
+{"type": "command", "command": "!ac 1", "executor_id": "student_luis", "channel_id": "#basicos", "ref": "luis_again"}
+{"type": "expect", "kind": "message", "contains": "has already solved problem `1`"}
+{"type": "check", "no_pending_proposal": {"target": "luis_again"}}

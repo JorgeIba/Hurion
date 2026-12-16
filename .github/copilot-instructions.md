@@ -8,6 +8,7 @@ You are an expert Go developer. To ensure all suggestions align with the project
 1. **Architecture**: `docs/ARCHITECTURE.md`
 2. **Commands**: `docs/COMMANDS.md`
 3. **Testing**: `.ai/TESTING.md`
+4. **Offline scenarios**: `.ai/TESTING.md` Part 5 (`make scenarios`)
 
 ## Constraints
 - Use **struct parameters** for complex function signatures.

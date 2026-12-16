@@ -2,6 +2,8 @@ package bot
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -20,7 +22,9 @@ func buildGeneralHelpMessage() *discordgo.MessageEmbed {
 	mentorCommands := []string{}
 	adminCommands := []string{}
 
-	for _, data := range Commands {
+	// Commands is a map: walk it in Command (declaration) order so the listing is stable.
+	for _, key := range slices.Sorted(maps.Keys(Commands)) {
+		data := Commands[key]
 		cmdEntry := fmt.Sprintf("• `%s` - %s", data.Cmd, data.Description)
 
 		if data.UserRoles.Contains(RoleAll) {
