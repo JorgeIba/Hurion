@@ -24,10 +24,10 @@ var testPR = github.PullRequest{
 
 func TestBuildPullRequestAnnouncement(t *testing.T) {
 	t.Parallel()
-	msg := BuildPullRequestAnnouncement("role1", testPR, github.PullRequestDetails{Additions: 12, Deletions: 3})
+	msg := BuildPullRequestAnnouncement(testPR, github.PullRequestDetails{Additions: 12, Deletions: 3})
 
-	assert.Equal(t, "<@&role1>", msg.Content)
-	assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Roles: []string{"role1"}}, msg.AllowedMentions)
+	assert.Empty(t, msg.Content)
+	assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}}, msg.AllowedMentions)
 	require.Len(t, msg.Embeds, 1)
 	embed := msg.Embeds[0]
 	assert.Equal(t, "#138 Fix gateway", embed.Title)
@@ -38,6 +38,28 @@ func TestBuildPullRequestAnnouncement(t *testing.T) {
 	assert.Equal(t, "`fix` → `main`", embed.Fields[0].Value)
 	assert.Equal(t, "+12 −3", embed.Fields[1].Value)
 	assert.Equal(t, "bug, infra", embed.Fields[2].Value)
+}
+
+func TestBuildPullRequestReviewPing(t *testing.T) {
+	t.Parallel()
+	noFail := false
+	tests := []struct {
+		name      string
+		replyToID string
+		wantRef   *discordgo.MessageReference
+	}{
+		{name: "thread message has no reference"},
+		{name: "fallback reply still posts if the root message is gone", replyToID: "m1", wantRef: &discordgo.MessageReference{MessageID: "m1", FailIfNotExists: &noFail}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			msg := BuildPullRequestReviewPing("role1", tt.replyToID)
+			assert.Equal(t, "<@&role1> New PR ready for review.", msg.Content)
+			assert.Equal(t, &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}, Roles: []string{"role1"}, RepliedUser: false}, msg.AllowedMentions)
+			assert.Equal(t, tt.wantRef, msg.Reference)
+		})
+	}
 }
 
 func TestBuildPullRequestEmbed(t *testing.T) {

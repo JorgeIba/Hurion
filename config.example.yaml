@@ -24,7 +24,7 @@ whitelist_role_ids:
 #   repos:
 #     - repo: "JorgeIba/Hurion"
 #       channel_id: "5555555555" # bot-prs
-#       mention_role_id: "6666666666" # role pinged on every new PR
+#       mention_role_id: "6666666666" # @hurionreviewers role, pinged in each new PR's thread
 #       ignore_authors: ["dependabot[bot]"] # Optional
 
 classes:

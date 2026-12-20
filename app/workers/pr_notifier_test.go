@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,27 +79,33 @@ func (s *fakePRStore) MarkGitHubRepoPolled(_ string, polledAt time.Time, rows []
 	return s.UpsertGitHubPullRequests(rows)
 }
 
-// fakePublisher records each call as "op target" and fails the ops listed in errs once.
+// fakePublisher records each call as "op target" and fails a listed call with its next error.
+// A send also records the roles it may ping and the message it replies to.
 type fakePublisher struct {
 	calls []string
-	sent  []*discordgo.MessageSend
-	errs  map[string]error
+	errs  map[string][]error
 	next  int
 }
 
 func (p *fakePublisher) do(call string) (string, error) {
 	p.calls = append(p.calls, call)
-	if err, ok := p.errs[call]; ok {
-		delete(p.errs, call)
-		return "", err
+	if errs := p.errs[call]; len(errs) > 0 {
+		p.errs[call] = errs[1:]
+		return "", errs[0]
 	}
 	p.next++
 	return fmt.Sprintf("id%d", p.next), nil
 }
 
 func (p *fakePublisher) SendMessage(channelID string, msg *discordgo.MessageSend) (string, error) {
-	p.sent = append(p.sent, msg)
-	return p.do("send " + channelID)
+	call := "send " + channelID
+	if roles := msg.AllowedMentions.Roles; len(roles) > 0 {
+		call += " ping " + strings.Join(roles, ",")
+	}
+	if msg.Reference != nil && msg.Reference.FailIfNotExists != nil && !*msg.Reference.FailIfNotExists {
+		call += " reply " + msg.Reference.MessageID
+	}
+	return p.do(call)
 }
 
 func (p *fakePublisher) StartThread(_, messageID, name string) (string, error) {
@@ -145,7 +152,7 @@ func TestPullRequestNotifierPoll(t *testing.T) {
 		baseline  bool
 		stored    []data.GitHubPullRequest
 		prs       []github.PullRequest
-		pubErrs   map[string]error
+		pubErrs   map[string][]error
 		wantCalls []string
 		wantGets  []int
 		wantRows  map[int]data.GitHubPullRequest
@@ -160,16 +167,16 @@ func TestPullRequestNotifierPoll(t *testing.T) {
 			},
 		},
 		{
-			name:      "announces a new PR and starts its thread",
+			name:      "announces a new PR, starts its thread and pings the role in it",
 			prs:       []github.PullRequest{ghPR(7, "open", false)},
-			wantCalls: []string{"send chan", "thread id1 PR #7 · T7"},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send id2 ping role"},
 			wantGets:  []int{7},
 			wantRows: map[int]data.GitHubPullRequest{
 				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), ThreadID: ptr("id2"), UpdatedAt: prNow.Add(-time.Minute)},
 			},
 		},
 		{
-			name:      "a PR opened and merged between polls is announced, then merged with the announced IDs",
+			name:      "a PR opened and merged between polls is announced without a ping, then merged with the announced IDs",
 			prs:       []github.PullRequest{ghPR(7, "closed", true)},
 			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send id2", "edit id1 [Merged] #7 T7", "archive id2"},
 			wantGets:  []int{7, 7},
@@ -199,8 +206,8 @@ func TestPullRequestNotifierPoll(t *testing.T) {
 		{
 			name:      "a permanent announce failure saves the row and moves on",
 			prs:       []github.PullRequest{ghPR(7, "open", false), ghPR(8, "open", false)},
-			pubErrs:   map[string]error{"send chan": forbidden},
-			wantCalls: []string{"send chan", "send chan", "thread id1 PR #8 · T8"},
+			pubErrs:   map[string][]error{"send chan": {forbidden}},
+			wantCalls: []string{"send chan", "send chan", "thread id1 PR #8 · T8", "send id2 ping role"},
 			wantGets:  []int{7, 8},
 			wantRows: map[int]data.GitHubPullRequest{
 				7: {Repo: "o/r", PRNumber: 7, State: "open", UpdatedAt: prNow.Add(-time.Minute)},
@@ -208,13 +215,56 @@ func TestPullRequestNotifierPoll(t *testing.T) {
 			},
 		},
 		{
-			name:      "a failed thread start still saves the message ID",
+			name:      "a failed thread start pings in a reply to the root message and saves the message ID",
 			prs:       []github.PullRequest{ghPR(7, "open", false)},
-			pubErrs:   map[string]error{"thread id1 PR #7 · T7": errors.New("timeout")},
-			wantCalls: []string{"send chan", "thread id1 PR #7 · T7"},
+			pubErrs:   map[string][]error{"thread id1 PR #7 · T7": {errors.New("timeout")}},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send chan ping role reply id1"},
 			wantGets:  []int{7},
 			wantRows: map[int]data.GitHubPullRequest{
 				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), UpdatedAt: prNow.Add(-time.Minute)},
+			},
+		},
+		{
+			name: "a failed fallback reply is retried once, then logged and the row saved",
+			prs:  []github.PullRequest{ghPR(7, "open", false)},
+			pubErrs: map[string][]error{
+				"thread id1 PR #7 · T7":         {errors.New("timeout")},
+				"send chan ping role reply id1": {errors.New("timeout"), forbidden},
+			},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send chan ping role reply id1", "send chan ping role reply id1"},
+			wantGets:  []int{7},
+			wantRows: map[int]data.GitHubPullRequest{
+				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), UpdatedAt: prNow.Add(-time.Minute)},
+			},
+		},
+		{
+			name:      "a failed ping is retried once right away",
+			prs:       []github.PullRequest{ghPR(7, "open", false)},
+			pubErrs:   map[string][]error{"send id2 ping role": {errors.New("timeout")}},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send id2 ping role", "send id2 ping role"},
+			wantGets:  []int{7},
+			wantRows: map[int]data.GitHubPullRequest{
+				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), ThreadID: ptr("id2"), UpdatedAt: prNow.Add(-time.Minute)},
+			},
+		},
+		{
+			name:      "a ping that fails twice is logged and the row saved with its thread",
+			prs:       []github.PullRequest{ghPR(7, "open", false)},
+			pubErrs:   map[string][]error{"send id2 ping role": {errors.New("timeout"), errors.New("timeout")}},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send id2 ping role", "send id2 ping role"},
+			wantGets:  []int{7},
+			wantRows: map[int]data.GitHubPullRequest{
+				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), ThreadID: ptr("id2"), UpdatedAt: prNow.Add(-time.Minute)},
+			},
+		},
+		{
+			name:      "a draft marked ready is announced with a ping",
+			stored:    []data.GitHubPullRequest{{Repo: "o/r", PRNumber: 7, State: "draft", UpdatedAt: prMarker}},
+			prs:       []github.PullRequest{ghPR(7, "open", false)},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send id2 ping role"},
+			wantGets:  []int{7},
+			wantRows: map[int]data.GitHubPullRequest{
+				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), ThreadID: ptr("id2"), UpdatedAt: prNow.Add(-time.Minute)},
 			},
 		},
 	}
@@ -241,6 +291,9 @@ func TestPullRequestNotifierPoll(t *testing.T) {
 			require.NotNil(t, store.polledAt)
 			assert.Equal(t, prNow, *store.polledAt)
 			assert.Equal(t, "e2", w.repos["o/r"].etag)
+
+			w.pollAll(context.Background())
+			assert.Equal(t, tt.wantCalls, pub.calls, "the next poll posts nothing")
 		})
 	}
 }
@@ -250,7 +303,7 @@ func TestPullRequestNotifierRetriesTransientFailureWithoutDoublePost(t *testing.
 	client := &fakePRClient{prs: []github.PullRequest{ghPR(7, "closed", true), ghPR(8, "open", false)}, etag: "e2"}
 	store := &fakePRStore{rows: map[int]data.GitHubPullRequest{7: postedRow(7)}, polledAt: &prMarker}
 	// PR 7's merge is delivered, then PR 8's announce fails transiently.
-	pub := &fakePublisher{errs: map[string]error{"send chan": errors.New("discord unavailable")}}
+	pub := &fakePublisher{errs: map[string][]error{"send chan": {errors.New("discord unavailable")}}}
 	w := newTestNotifier(client, store, pub)
 
 	w.pollAll(context.Background())
@@ -264,7 +317,7 @@ func TestPullRequestNotifierRetriesTransientFailureWithoutDoublePost(t *testing.
 	assert.Equal(t, []string{since + "|", since + "|"}, client.listCalls, "the retry re-fetches from the old marker")
 	assert.Equal(t, []string{
 		"send t1", "edit m1 [Merged] #7 T7", "archive t1", "send chan", // first poll
-		"send chan", "thread id4 PR #8 · T8", // retry: only PR 8
+		"send chan", "thread id4 PR #8 · T8", "send id5 ping role", // retry: only PR 8
 	}, pub.calls)
 	assert.Equal(t, ptr("id4"), store.rows[8].MessageID)
 	assert.Equal(t, prNow, *store.polledAt)
