@@ -94,7 +94,7 @@ Writes to these tables do not trigger scoreboard exports.
 | Delivery | The `Dispatcher` is fire-and-forget, but we need the message ID back to start the thread. Add a small synchronous `ChannelPublisher` in `dispatcher/` (`SendMessage`, `StartThread`, `EditMessage`, `ArchiveThread`). Threads are channels, so posts in a thread use `SendMessage`. Any Discord 4xx except 429 is a permanent error. |
 | Worker | `workers/pr_notifier.go` — ticker loop with `Start/Stop`, like `ScoreboardExporterWorker`. Started only in `ModeOnlineDaemon`, when the config section exists. |
 
-Discord permissions needed in the channel: View Channel, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads (to archive), Read Message History (for the fallback reply when a thread cannot be started), Mention the role (or make the role mentionable).
+Discord permissions needed in the channel: View Channel, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads (to archive), Read Message History (for the fallback reply when a thread cannot be started), Mention @everyone, @here, and All Roles (or make the `@hurionreviewers` role mentionable).
 
 ## Stage 3: reviewer role ping (revised 2026-12-19)
 
