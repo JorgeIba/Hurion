@@ -248,6 +248,26 @@ func TestPullRequestNotifierPoll(t *testing.T) {
 			},
 		},
 		{
+			name:      "a permanent ping error is not retried",
+			prs:       []github.PullRequest{ghPR(7, "open", false)},
+			pubErrs:   map[string][]error{"send id2 ping role": {forbidden}},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "send id2 ping role"},
+			wantGets:  []int{7},
+			wantRows: map[int]data.GitHubPullRequest{
+				7: {Repo: "o/r", PRNumber: 7, State: "open", ChannelID: ptr("chan"), MessageID: ptr("id1"), ThreadID: ptr("id2"), UpdatedAt: prNow.Add(-time.Minute)},
+			},
+		},
+		{
+			name:      "an already-merged PR whose thread fails gets no ping and only its root edited",
+			prs:       []github.PullRequest{ghPR(7, "closed", true)},
+			pubErrs:   map[string][]error{"thread id1 PR #7 · T7": {errors.New("timeout")}},
+			wantCalls: []string{"send chan", "thread id1 PR #7 · T7", "edit id1 [Merged] #7 T7"},
+			wantGets:  []int{7, 7},
+			wantRows: map[int]data.GitHubPullRequest{
+				7: {Repo: "o/r", PRNumber: 7, State: "merged", ChannelID: ptr("chan"), MessageID: ptr("id1"), UpdatedAt: prNow.Add(-time.Minute)},
+			},
+		},
+		{
 			name:      "a ping that fails twice is logged and the row saved with its thread",
 			prs:       []github.PullRequest{ghPR(7, "open", false)},
 			pubErrs:   map[string][]error{"send id2 ping role": {errors.New("timeout"), errors.New("timeout")}},

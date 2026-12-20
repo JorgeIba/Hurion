@@ -239,12 +239,12 @@ func (w *PullRequestNotifier) deliver(ctx context.Context, repo bootstrap.GitHub
 	return row, nil
 }
 
-// sendReviewPing tries twice, then only logs: the root message is already posted, so the
+// sendReviewPing retries a transient error once, then only logs: the root message is already posted, so the
 // event must not be retried on a later poll.
 func (w *PullRequestNotifier) sendReviewPing(repo bootstrap.GitHubRepoConfig, pr github.PullRequest, channelID, replyToID string) {
 	msg := discordpresentation.BuildPullRequestReviewPing(repo.MentionRoleID, replyToID)
 	_, err := w.publisher.SendMessage(channelID, msg)
-	if err != nil {
+	if err != nil && !dispatcher.IsPermanentPublishError(err) {
 		_, err = w.publisher.SendMessage(channelID, msg)
 	}
 	if err != nil {

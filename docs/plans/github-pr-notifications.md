@@ -94,7 +94,7 @@ Writes to these tables do not trigger scoreboard exports.
 | Delivery | The `Dispatcher` is fire-and-forget, but we need the message ID back to start the thread. Add a small synchronous `ChannelPublisher` in `dispatcher/` (`SendMessage`, `StartThread`, `EditMessage`, `ArchiveThread`). Threads are channels, so posts in a thread use `SendMessage`. Any Discord 4xx except 429 is a permanent error. |
 | Worker | `workers/pr_notifier.go` — ticker loop with `Start/Stop`, like `ScoreboardExporterWorker`. Started only in `ModeOnlineDaemon`, when the config section exists. |
 
-Discord permissions needed in the channel: View Channel, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads (to archive), Mention the role (or make the role mentionable).
+Discord permissions needed in the channel: View Channel, Send Messages, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads (to archive), Read Message History (for the fallback reply when a thread cannot be started), Mention the role (or make the role mentionable).
 
 ## Stage 3: reviewer role ping (revised 2026-12-19)
 
@@ -109,7 +109,7 @@ The earlier stretch goal (link GitHub logins to Discord users with `/github link
   - A PR that is already merged when it is announced (opened and merged between polls) gets no ping. Its thread is still created, the merge is posted, and the thread is archived.
 - **Thread members:** a mention in a public thread adds the mentioned users to the thread. It is expected, but not verified, that a role mention adds the role's members (Discord may cap this for large roles). If it does not, members still get the ping and only miss the merge update. Verify after deploy.
 - **If the thread cannot be started:** post the same ping in the channel instead, as a reply to the root message. The reply uses `fail_if_not_exists=false`, so it still posts if the root message was deleted. Allowed mentions are the role only, with `replied_user` false. If the fallback reply also fails, log it. The row is still saved with the message ID and no thread ID.
-- **Ping failures:** the ping (thread message or fallback reply) is retried once, right away, inside the same delivery. That cannot double post the root message. If it still fails, it is logged and not retried on a later poll, so that PR gets no reviewer notification. This is accepted to avoid double posts; someone can tag the role by hand.
+- **Ping failures:** a transient error (429, 5xx, network) on the ping (thread message or fallback reply) is retried once, right away, inside the same delivery. A permanent error (any other 4xx) is not retried. That cannot double post the root message. If it still fails, it is logged and not retried on a later poll, so that PR gets no reviewer notification. This is accepted to avoid double posts; someone can tag the role by hand.
 - **Failures after the root message is sent** (thread start, ping): log them only, as in stage 2. A retry never posts the root message twice. The row is saved with the message ID, and the thread ID when there is one.
 - **No pings anywhere else:** merge messages, edits and archives mention nobody.
 - **Out of scope:** GitHub `requested_reviewers`, identity linking, and the `/github` slash command. There are no new tables.
