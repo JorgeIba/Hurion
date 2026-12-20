@@ -196,18 +196,24 @@ func (w *PullRequestNotifier) deliver(ctx context.Context, repo bootstrap.GitHub
 
 	switch event.Kind {
 	case services.PullRequestAnnounce:
-		messageID, err := w.publisher.SendMessage(repo.ChannelID, discordpresentation.BuildPullRequestAnnouncement(repo.MentionRoleID, pr, details))
+		messageID, err := w.publisher.SendMessage(repo.ChannelID, discordpresentation.BuildPullRequestAnnouncement(pr, details))
 		if err != nil {
 			return row, w.publishErr(repo, pr, "announce", err)
 		}
 		channelID := repo.ChannelID
 		row.ChannelID, row.MessageID = &channelID, &messageID
+		pingChannelID, replyToID := channelID, messageID
 		threadID, err := w.publisher.StartThread(channelID, messageID, discordpresentation.PullRequestThreadName(pr))
 		if err != nil {
 			w.logStepFailure(repo, pr, "start thread", err)
-			return row, nil
+		} else {
+			row.ThreadID = &threadID
+			pingChannelID, replyToID = threadID, ""
 		}
-		row.ThreadID = &threadID
+		// A PR merged before it was announced needs no review.
+		if pr.MergedAt == nil {
+			w.sendReviewPing(repo, pr, pingChannelID, replyToID)
+		}
 
 	case services.PullRequestMergedEvent:
 		if a, ok := announced[pr.Number]; ok {
@@ -231,6 +237,19 @@ func (w *PullRequestNotifier) deliver(ctx context.Context, repo bootstrap.GitHub
 		}
 	}
 	return row, nil
+}
+
+// sendReviewPing retries a transient error once, then only logs: the root message is already posted, so the
+// event must not be retried on a later poll.
+func (w *PullRequestNotifier) sendReviewPing(repo bootstrap.GitHubRepoConfig, pr github.PullRequest, channelID, replyToID string) {
+	msg := discordpresentation.BuildPullRequestReviewPing(repo.MentionRoleID, replyToID)
+	_, err := w.publisher.SendMessage(channelID, msg)
+	if err != nil && !dispatcher.IsPermanentPublishError(err) {
+		_, err = w.publisher.SendMessage(channelID, msg)
+	}
+	if err != nil {
+		w.logStepFailure(repo, pr, "review ping", err)
+	}
 }
 
 // publishErr returns transient errors; permanent ones are logged and dropped so the row is saved.

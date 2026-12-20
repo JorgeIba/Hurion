@@ -15,16 +15,30 @@ const (
 	maxEmbedTitleRunes     = 256
 )
 
-// BuildPullRequestAnnouncement pings roleID and shows the PR. Only that role may be mentioned.
-func BuildPullRequestAnnouncement(roleID string, pr github.PullRequest, details github.PullRequestDetails) *discordgo.MessageSend {
+// BuildPullRequestAnnouncement shows the PR and mentions nobody; reviewers are pinged by BuildPullRequestReviewPing.
+func BuildPullRequestAnnouncement(pr github.PullRequest, details github.PullRequestDetails) *discordgo.MessageSend {
 	return &discordgo.MessageSend{
-		Content: fmt.Sprintf("<@&%s>", roleID),
-		Embeds:  []*discordgo.MessageEmbed{BuildPullRequestEmbed(pr, details, false)},
+		Embeds:          []*discordgo.MessageEmbed{BuildPullRequestEmbed(pr, details, false)},
+		AllowedMentions: &discordgo.MessageAllowedMentions{Parse: []discordgo.AllowedMentionType{}},
+	}
+}
+
+// BuildPullRequestReviewPing pings roleID, the only mention allowed. A non-empty replyToID makes it
+// a reply to that message, which still posts if the message was deleted.
+func BuildPullRequestReviewPing(roleID, replyToID string) *discordgo.MessageSend {
+	msg := &discordgo.MessageSend{
+		Content: fmt.Sprintf("<@&%s> New PR ready for review.", roleID),
 		AllowedMentions: &discordgo.MessageAllowedMentions{
-			Parse: []discordgo.AllowedMentionType{},
-			Roles: []string{roleID},
+			Parse:       []discordgo.AllowedMentionType{},
+			Roles:       []string{roleID},
+			RepliedUser: false,
 		},
 	}
+	if replyToID != "" {
+		failIfNotExists := false
+		msg.Reference = &discordgo.MessageReference{MessageID: replyToID, FailIfNotExists: &failIfNotExists}
+	}
+	return msg
 }
 
 // BuildPullRequestEmbed renders the announcement's root embed; merged turns it purple and marks it "Merged".
