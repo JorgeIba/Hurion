@@ -8,7 +8,6 @@ import (
 	"github.com/JorgeIba/Hurion/app/customerr/serviceerr"
 )
 
-// JudgeCode is the canonical identifier of an online judge.
 type JudgeCode string
 
 const JudgeCodeforces JudgeCode = "codeforces"
@@ -39,7 +38,6 @@ type ProblemRef struct {
 	Key   string
 }
 
-// Verdict is a judge-neutral submission outcome.
 type Verdict string
 
 const (
@@ -53,7 +51,6 @@ const (
 	VerdictOther            Verdict = "other"
 )
 
-// Submission is one judged attempt, normalized across judges.
 type Submission struct {
 	ID          int64
 	Problem     ProblemRef

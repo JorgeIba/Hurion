@@ -9,14 +9,13 @@ import (
 // Limiter spaces requests at least interval apart. Calls are serialized.
 type Limiter struct {
 	lock     chan struct{} // 1-buffered; a context-aware mutex
-	next     time.Time     // earliest time the next request may be sent
+	nextSlot time.Time
 	interval time.Duration
 	now      func() time.Time
 	sleep    func(context.Context, time.Duration) error
 }
 
-// NewLimiter returns a Limiter. now and sleep are injectable for tests;
-// production callers pass time.Now and SleepContext.
+// Production callers pass time.Now and SleepContext; tests inject fakes.
 func NewLimiter(interval time.Duration, now func() time.Time, sleep func(context.Context, time.Duration) error) *Limiter {
 	return &Limiter{lock: make(chan struct{}, 1), interval: interval, now: now, sleep: sleep}
 }
@@ -35,16 +34,15 @@ func (l *Limiter) Wait(ctx context.Context) error {
 	}
 	defer func() { <-l.lock }()
 
-	if wait := l.next.Sub(l.now()); wait > 0 {
+	if wait := l.nextSlot.Sub(l.now()); wait > 0 {
 		if err := l.sleep(ctx, wait); err != nil {
 			return err
 		}
 	}
-	l.next = l.now().Add(l.interval)
+	l.nextSlot = l.now().Add(l.interval)
 	return nil
 }
 
-// SleepContext sleeps for d or until ctx is done, in which case it returns ctx.Err().
 func SleepContext(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
 	defer t.Stop()

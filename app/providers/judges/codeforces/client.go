@@ -2,8 +2,6 @@ package codeforces
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/JorgeIba/Hurion/app/customerr/judgeerr"
@@ -54,15 +53,17 @@ type Options struct {
 	Limiter    *judges.Limiter // default: the process-wide shared limiter
 }
 
-// Client is the anonymous Codeforces API client.
+// Client calls the Codeforces API anonymously, without an API key.
 type Client struct {
 	baseURL  string
 	http     *http.Client
 	limiter  *judges.Limiter
 	maxBytes int64
+
+	oldProblemsMu sync.Mutex
+	oldProblems   []problemsetProblem
 }
 
-// New returns a Client for the Codeforces API.
 func New(opts Options) *Client {
 	c := &Client{baseURL: opts.BaseURL, http: opts.HTTPClient, limiter: opts.Limiter, maxBytes: maxBodyBytes}
 	if c.baseURL == "" {
@@ -85,20 +86,7 @@ func (c *Client) ParseProblemURL(rawURL string) (service_model.ProblemRef, bool)
 	return ParseProblemURL(rawURL)
 }
 
-// VerificationProblem picks a random problem from the fixed list, using crypto/rand.
-func (c *Client) VerificationProblem() service_model.VerificationProblem {
-	var b [8]byte
-	_, _ = rand.Read(b[:]) // never fails since Go 1.24
-	p := verificationProblems[binary.BigEndian.Uint64(b[:])%uint64(len(verificationProblems))]
-	return service_model.VerificationProblem{
-		Problem: service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: problemKey(p.contestID, p.index)},
-		Name:    p.name,
-		URL:     fmt.Sprintf("https://codeforces.com/problemset/problem/%d/%s", p.contestID, p.index),
-	}
-}
-
-// LookupHandle returns the canonical spelling of handle.
-func (c *Client) LookupHandle(ctx context.Context, handle string) (string, error) {
+func (c *Client) CanonicalHandle(ctx context.Context, handle string) (string, error) {
 	if err := validateHandle(handle); err != nil {
 		return "", err
 	}
@@ -114,8 +102,7 @@ func (c *Client) LookupHandle(ctx context.Context, handle string) (string, error
 	return users[0].Handle, nil
 }
 
-// Submissions returns the newest-first submissions of handle; limit <= 0 means all.
-func (c *Client) Submissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error) {
+func (c *Client) MostRecentSubmissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error) {
 	if err := validateHandle(handle); err != nil {
 		return nil, err
 	}
@@ -147,7 +134,7 @@ func (c *Client) Submissions(ctx context.Context, handle string, limit int) ([]s
 		}
 		out = append(out, service_model.Submission{
 			ID:          r.ID,
-			Problem:     service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: problemKey(r.Problem.ContestID, r.Problem.Index)},
+			Problem:     service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: canonicalProblemKey(r.Problem.ContestID, r.Problem.Index)},
 			Verdict:     verdict,
 			SubmittedAt: time.Unix(r.CreationTimeSeconds, 0).UTC(),
 		})
@@ -162,13 +149,13 @@ func validateHandle(handle string) error {
 	return nil
 }
 
-// get calls one API method and decodes its result, retrying once on "Call limit exceeded".
+// get retries once on "Call limit exceeded".
 func (c *Client) get(ctx context.Context, method string, params url.Values, result any) error {
 	for attempt := 0; ; attempt++ {
 		if err := c.limiter.Wait(ctx); err != nil {
 			return judgeerr.NewUnavailableError("Codeforces request was cancelled", err)
 		}
-		status, comment, raw, err := c.fetch(ctx, method, params)
+		status, comment, raw, err := c.fetchEnvelope(ctx, method, params)
 		switch {
 		case err != nil:
 			return err
@@ -189,8 +176,9 @@ func (c *Client) get(ctx context.Context, method string, params url.Values, resu
 	}
 }
 
-// fetch sends one request and decodes the envelope, whatever the HTTP status.
-func (c *Client) fetch(ctx context.Context, method string, params url.Values) (status, comment string, result json.RawMessage, err error) {
+// fetchEnvelope decodes the envelope whatever the HTTP status: Codeforces answers a bad
+// handle with HTTP 400 and a FAILED envelope.
+func (c *Client) fetchEnvelope(ctx context.Context, method string, params url.Values) (status, comment string, result json.RawMessage, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/"+method+"?"+params.Encode(), nil)
 	if err != nil {
 		return "", "", nil, judgeerr.NewUnavailableError("could not build the Codeforces request", err)

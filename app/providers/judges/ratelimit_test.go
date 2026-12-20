@@ -113,7 +113,7 @@ func TestLimiter_Wait_SleepCancelled(t *testing.T) {
 
 	fail = false
 	assert.NoError(t, l.Wait(context.Background()))
-	// Still a full interval: the failed call did not push next.
+	// Still a full interval: the failed call did not push nextSlot.
 	assert.Equal(t, []time.Duration{testInterval}, c.recorded())
 }
 

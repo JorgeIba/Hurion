@@ -8,29 +8,22 @@ import (
 	"github.com/JorgeIba/Hurion/app/services/service_model"
 )
 
-// Judge is the port to one online judge.
-//
 //go:generate go tool mockgen -destination=mock_services/mock_judge.go -package=mock_services . Judge
 type Judge interface {
 	Code() service_model.JudgeCode
-	// DisplayName is the human-readable name, e.g. "Codeforces".
 	DisplayName() string
 	ParseProblemURL(rawURL string) (service_model.ProblemRef, bool)
-	// VerificationProblem is random on each call.
-	VerificationProblem() service_model.VerificationProblem
-	// LookupHandle returns the canonical handle.
-	LookupHandle(ctx context.Context, handle string) (string, error)
-	// Submissions returns newest-first submissions; limit <= 0 means the full history.
-	Submissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error)
+	RandomVerificationProblem(ctx context.Context) (service_model.VerificationProblem, error)
+	CanonicalHandle(ctx context.Context, handle string) (string, error)
+	// limit <= 0 means the full history.
+	MostRecentSubmissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error)
 }
 
-// JudgeRegistry holds judges in registration order. A nil or empty registry is valid
-// and matches nothing.
+// A nil or empty JudgeRegistry is valid and matches nothing.
 type JudgeRegistry struct {
 	judges []Judge
 }
 
-// NewJudgeRegistry returns an error on a nil judge or a duplicate code.
 func NewJudgeRegistry(judges ...Judge) (*JudgeRegistry, error) {
 	r := &JudgeRegistry{}
 	for _, j := range judges {
@@ -45,7 +38,6 @@ func NewJudgeRegistry(judges ...Judge) (*JudgeRegistry, error) {
 	return r, nil
 }
 
-// Get returns the judge registered under code.
 func (r *JudgeRegistry) Get(code service_model.JudgeCode) (Judge, bool) {
 	if r == nil {
 		return nil, false
@@ -58,7 +50,7 @@ func (r *JudgeRegistry) Get(code service_model.JudgeCode) (Judge, bool) {
 	return nil, false
 }
 
-// Codes returns a copy of the registered codes in registration order.
+// Codes are in registration order.
 func (r *JudgeRegistry) Codes() []service_model.JudgeCode {
 	if r == nil {
 		return nil
@@ -70,7 +62,7 @@ func (r *JudgeRegistry) Codes() []service_model.JudgeCode {
 	return codes
 }
 
-// MatchProblem returns the ref from the first judge whose parser accepts rawURL.
+// MatchProblem uses the first judge whose parser accepts rawURL.
 func (r *JudgeRegistry) MatchProblem(rawURL string) (service_model.ProblemRef, bool) {
 	if r == nil {
 		return service_model.ProblemRef{}, false

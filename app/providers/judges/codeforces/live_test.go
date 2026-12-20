@@ -26,17 +26,17 @@ func liveContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func TestLiveLookupHandle(t *testing.T) {
-	got, err := liveClient.LookupHandle(liveContext(t), "TOURIST")
+func TestLiveCanonicalHandle(t *testing.T) {
+	got, err := liveClient.CanonicalHandle(liveContext(t), "TOURIST")
 	require.NoError(t, err)
 	assert.Equal(t, "tourist", got)
 
-	_, err = liveClient.LookupHandle(liveContext(t), "hurion_no_such_user_zz")
+	_, err = liveClient.CanonicalHandle(liveContext(t), "hurion_no_such_user_zz")
 	assert.IsType(t, &judgeerr.HandleNotFoundError{}, err)
 }
 
-func TestLiveSubmissions(t *testing.T) {
-	subs, err := liveClient.Submissions(liveContext(t), "tourist", 5)
+func TestLiveMostRecentSubmissions(t *testing.T) {
+	subs, err := liveClient.MostRecentSubmissions(liveContext(t), "tourist", 5)
 	require.NoError(t, err)
 	assert.NotEmpty(t, subs)
 	assert.LessOrEqual(t, len(subs), 5)
@@ -47,31 +47,17 @@ func TestLiveSubmissions(t *testing.T) {
 	t.Logf("tourist's latest submissions: %+v", subs)
 }
 
-func TestLiveVerificationProblemsExist(t *testing.T) {
-	var result struct {
-		Problems []struct {
-			ContestID int    `json:"contestId"`
-			Index     string `json:"index"`
-			Name      string `json:"name"`
-			Rating    int    `json:"rating"`
-		} `json:"problems"`
-	}
-	require.NoError(t, liveClient.get(liveContext(t), "problemset.problems", url.Values{}, &result))
-	type problem struct {
-		name   string
-		rating int
-	}
-	byKey := map[string]problem{}
-	for _, p := range result.Problems {
-		byKey[problemKey(p.ContestID, p.Index)] = problem{p.Name, p.Rating}
-	}
-	for _, v := range verificationProblems {
-		got, found := byKey[problemKey(v.contestID, v.index)]
-		if assert.True(t, found, "%d%s is missing", v.contestID, v.index) {
-			assert.Equal(t, v.name, got.name, "%d%s", v.contestID, v.index)
-			assert.GreaterOrEqual(t, got.rating, 3000, "%d%s", v.contestID, v.index)
-		}
-	}
+func TestLiveRandomVerificationProblem(t *testing.T) {
+	vp, err := liveClient.RandomVerificationProblem(liveContext(t))
+	require.NoError(t, err)
+	parsed, ok := ParseProblemURL(vp.URL)
+	assert.True(t, ok, vp.URL)
+	assert.Equal(t, vp.Problem, parsed)
+	assert.NotEmpty(t, vp.Name)
+	contest, _, _ := strings.Cut(vp.Problem.Key, "/")
+	id, _ := strconv.Atoi(contest)
+	assert.Less(t, id, oldContestIDLimit)
+	t.Logf("verification problem: %+v (%d old problems)", vp, len(liveClient.oldProblems))
 }
 
 // Records a fact for ADR 0005: whether gym submissions appear in user.status. Never fails on it.
@@ -96,7 +82,7 @@ func TestLiveGymCoverage(t *testing.T) {
 	if handle == "" {
 		t.Skip("no non-ghost author in contest 100001")
 	}
-	subs, err := liveClient.Submissions(liveContext(t), handle, 100)
+	subs, err := liveClient.MostRecentSubmissions(liveContext(t), handle, 100)
 	require.NoError(t, err)
 	gym := 0
 	for _, s := range subs {

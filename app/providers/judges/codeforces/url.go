@@ -18,12 +18,10 @@ var (
 	}
 )
 
-// problemKey is the canonical key, shared by the URL parser and submission mapping.
-func problemKey(contestID int, index string) string {
+func canonicalProblemKey(contestID int, index string) string {
 	return strconv.Itoa(contestID) + "/" + strings.ToUpper(index)
 }
 
-// ParseProblemURL recognizes contest, problemset and gym problem URLs.
 func ParseProblemURL(rawURL string) (service_model.ProblemRef, bool) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Port() != "" || !problemHosts[strings.ToLower(u.Hostname())] {
@@ -43,5 +41,5 @@ func ParseProblemURL(rawURL string) (service_model.ProblemRef, bool) {
 	if err != nil || id <= 0 || strconv.Itoa(id) != contest || !problemIndexPattern.MatchString(index) {
 		return service_model.ProblemRef{}, false
 	}
-	return service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: problemKey(id, index)}, true
+	return service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: canonicalProblemKey(id, index)}, true
 }

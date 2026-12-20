@@ -73,11 +73,21 @@ A `JudgeRegistry` holds the registered judges in registration order and maps a p
 
 Problem matching is derived from problem URLs. Each judge's parser turns a stored `problems.url` into a canonical key (Codeforces: `<contestId>/<INDEX>`, such as `1520/B`), and the same key format is produced for each submission. The `problems` table does not change.
 
+The port differs from the original stage 1 plan, and later stages must use these names:
+
+| Plan | Port |
+| --- | --- |
+| `VerificationProblem() VerificationProblem` | `RandomVerificationProblem(ctx) (VerificationProblem, error)` |
+| `LookupHandle(ctx, handle) (string, error)` | `CanonicalHandle(ctx, handle) (string, error)` |
+| `Submissions(ctx, handle, limit)` | `MostRecentSubmissions(ctx, handle, limit)`, newest first; `limit <= 0` means the full history |
+
+`RandomVerificationProblem` takes a context and returns an error because it reads the problemset from the API (see Self-service verification), so starting a link must handle a judge error.
+
 Problem indexes may start with a digit: problem 921 has index `03`. The key is `<contestId>/<INDEX>` with the index uppercased, and index characters are `[A-Za-z0-9]`, 1-4 long. This differs from the original stage 1 plan, whose rule required a leading letter.
 
 ### Codeforces data source
 
-Sync reads the user's whole history with one `user.status?handle=<h>` call and filters it locally against the URLs of the candidate problems. A submission with `verdict == "OK"` is an AC; practice, virtual, and contest submissions all count. `user.info` resolves a handle and returns its canonical casing.
+Sync reads the user's whole history with one `user.status?handle=<h>` call and filters it locally against the URLs of the candidate problems. A submission with `verdict == "OK"` is an AC; practice, virtual, and contest submissions all count. `user.info` resolves a handle and returns its canonical casing; `problemset.problems` supplies the verification problems.
 
 Handles are validated locally before any request. `user.info` takes a `;`-separated list, so an unchecked handle could inject extra handles.
 
@@ -89,7 +99,9 @@ Codeforces allows one request every two seconds. Hurion uses one process-wide li
 
 A member proves they own a handle by submitting code that fails to compile to a problem Hurion picks at random, after linking starts. The member then presses **Verify**, and Hurion looks for a `CompilationError` submission on that problem newer than the start of linking.
 
-The problem is drawn from a fixed list of very hard problems, rated 3000 or higher. Submissions are public. With an easy problem, someone could claim a classmate's handle by pointing at that classmate's own earlier compilation error. Very hard problems make an unrelated compilation error unlikely. A member who only submits code that does not compile is not affected by the difficulty.
+The problem is drawn at random from every rated programming problem of a Codeforces contest with ID below 1000 (before mid-2018); unrated problems include April Fools and output-only rounds. The list is fetched once per client from `problemset.problems` and cached, because old contests do not change. There is no fixed list. Submissions are public, so a problem other people still attempt would let someone point at a classmate's own compilation error. Old problems get few new submissions, and the random draw from thousands of them makes an unrelated compilation error inside the verification window unlikely. A member who only submits code that does not compile is not affected by the problem's age or difficulty.
+
+This differs from the original stage 1 plan, which used a fixed in-package list of at least 50 problems rated 3000 or higher.
 
 ### Per-judge isolation
 
@@ -124,4 +136,5 @@ The live test (`go test -tags live -run TestLive ./app/providers/judges/codeforc
 * Removing an AC does not stick while the judge still reports it. A mentor who wants a pair to stay removed has no way to say so in this iteration.
 * Verification challenges are lost on restart. This is acceptable because linking takes a few minutes and the member can start again.
 * Codeforces URLs are matched only by contest ID and index, so Div. 1/Div. 2 twin problems under different contest IDs are separate problems.
-* The rate limit and the problem list for verification are properties of the Codeforces provider. They must be reviewed if the Codeforces API changes.
+* The rate limit and the old-contest cutoff for verification are properties of the Codeforces provider. They must be reviewed if the Codeforces API changes.
+* Starting verification can now fail: the first call per client makes one rate-limited `problemset.problems` request.

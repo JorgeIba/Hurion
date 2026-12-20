@@ -17,6 +17,8 @@ import (
 	"github.com/JorgeIba/Hurion/app/services/service_model"
 )
 
+var frozenClock = time.Unix(1_700_000_000, 0)
+
 type canned struct {
 	status int
 	body   string
@@ -49,9 +51,8 @@ func newFakeAPI(t *testing.T, responses ...canned) *fakeAPI {
 		_, _ = w.Write([]byte(resp.body))
 	}))
 	t.Cleanup(server.Close)
-	now := time.Unix(1_700_000_000, 0)
 	limiter := judges.NewLimiter(time.Second,
-		func() time.Time { return now },
+		func() time.Time { return frozenClock },
 		func(_ context.Context, d time.Duration) error { api.sleeps = append(api.sleeps, d); return nil })
 	api.client = New(Options{BaseURL: server.URL, Limiter: limiter})
 	return api
@@ -65,7 +66,7 @@ func failed(status int, comment string) canned {
 	return canned{status, `{"status":"FAILED","comment":"` + comment + `"}`}
 }
 
-func TestLookupHandle(t *testing.T) {
+func TestCanonicalHandle(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -93,7 +94,7 @@ func TestLookupHandle(t *testing.T) {
 			t.Parallel()
 			api := newFakeAPI(t, tc.responses...)
 
-			got, err := api.client.LookupHandle(context.Background(), tc.handle)
+			got, err := api.client.CanonicalHandle(context.Background(), tc.handle)
 
 			assert.Equal(t, tc.want, got)
 			if tc.wantErr == nil {
@@ -115,7 +116,7 @@ const submissionsBody = `[
  {"id":1,"creationTimeSeconds":1700000100,"verdict":"WRONG_ANSWER","problem":{"index":"A"}}
 ]`
 
-func TestSubmissions(t *testing.T) {
+func TestMostRecentSubmissions(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -132,7 +133,7 @@ func TestSubmissions(t *testing.T) {
 			t.Parallel()
 			api := newFakeAPI(t, ok(submissionsBody))
 
-			got, err := api.client.Submissions(context.Background(), "tourist", tc.limit)
+			got, err := api.client.MostRecentSubmissions(context.Background(), "tourist", tc.limit)
 
 			assert.NoError(t, err)
 			assert.Equal(t, []recordedRequest{{"/user.status", tc.wantQuery, userAgent}}, api.requests)
@@ -180,7 +181,7 @@ func TestVerdictMapping(t *testing.T) {
 	}
 	api := newFakeAPI(t, ok("["+strings.Join(rows, ",")+"]"))
 
-	got, err := api.client.Submissions(context.Background(), "tourist", 0)
+	got, err := api.client.MostRecentSubmissions(context.Background(), "tourist", 0)
 
 	assert.NoError(t, err)
 	if assert.Len(t, got, len(tests)) {
@@ -207,7 +208,7 @@ func TestKeysAgree(t *testing.T) {
 	}
 	api := newFakeAPI(t, ok("["+strings.Join(rows, ",")+"]"))
 
-	subs, err := api.client.Submissions(context.Background(), "tourist", 0)
+	subs, err := api.client.MostRecentSubmissions(context.Background(), "tourist", 0)
 
 	assert.NoError(t, err)
 	if assert.Len(t, subs, len(want)) {
@@ -226,7 +227,7 @@ func TestCallLimitRetry(t *testing.T) {
 		t.Parallel()
 		api := newFakeAPI(t, limited, ok(`[{"handle":"tourist"}]`))
 
-		got, err := api.client.LookupHandle(context.Background(), "tourist")
+		got, err := api.client.CanonicalHandle(context.Background(), "tourist")
 
 		assert.NoError(t, err)
 		assert.Equal(t, "tourist", got)
@@ -237,7 +238,7 @@ func TestCallLimitRetry(t *testing.T) {
 		t.Parallel()
 		api := newFakeAPI(t, limited)
 
-		_, err := api.client.LookupHandle(context.Background(), "tourist")
+		_, err := api.client.CanonicalHandle(context.Background(), "tourist")
 
 		assert.IsType(t, &judgeerr.RateLimitedError{}, err)
 		assert.Len(t, api.requests, 2)
@@ -262,7 +263,7 @@ func TestBodyCap(t *testing.T) {
 			api := newFakeAPI(t, canned{http.StatusOK, tc.body})
 			api.client.maxBytes = int64(len(valid))
 
-			got, err := api.client.LookupHandle(context.Background(), "tourist")
+			got, err := api.client.CanonicalHandle(context.Background(), "tourist")
 
 			if tc.wantErr {
 				assert.IsType(t, &judgeerr.UnavailableError{}, err)
@@ -288,7 +289,7 @@ func TestTimeouts(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 		defer cancel()
 
-		_, err := client.LookupHandle(ctx, "tourist")
+		_, err := client.CanonicalHandle(ctx, "tourist")
 
 		assert.IsType(t, &judgeerr.UnavailableError{}, err)
 		assert.ErrorIs(t, err, context.DeadlineExceeded)
@@ -299,7 +300,7 @@ func TestTimeouts(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		_, err := api.client.Submissions(ctx, "tourist", 0)
+		_, err := api.client.MostRecentSubmissions(ctx, "tourist", 0)
 
 		assert.IsType(t, &judgeerr.UnavailableError{}, err)
 		assert.ErrorIs(t, err, context.Canceled)
@@ -323,30 +324,55 @@ func TestNewDefaults(t *testing.T) {
 	assert.Equal(t, ref("1/A"), parsed)
 }
 
-func TestVerificationProblem(t *testing.T) {
+func TestRandomVerificationProblem(t *testing.T) {
 	t.Parallel()
 
-	assert.GreaterOrEqual(t, len(verificationProblems), 50)
-	distinct := map[service_model.ProblemRef]bool{}
-	for _, p := range verificationProblems {
-		got, ok := ParseProblemURL(fmt.Sprintf("https://codeforces.com/problemset/problem/%d/%s", p.contestID, p.index))
-		assert.True(t, ok, "%d%s", p.contestID, p.index)
-		assert.Equal(t, problemKey(p.contestID, p.index), got.Key)
-		assert.NotEmpty(t, p.name)
-		distinct[got] = true
-	}
-	assert.Len(t, distinct, len(verificationProblems))
+	problemset := ok(`{"problems":[
+	 {"contestId":4,"index":"A","name":"Watermelon","type":"PROGRAMMING","rating":800},
+	 {"contestId":999,"index":"b1","name":"Old Two","type":"PROGRAMMING","rating":3000},
+	 {"contestId":1000,"index":"A","name":"Too New","type":"PROGRAMMING","rating":800},
+	 {"contestId":2000,"index":"A","name":"Newer","type":"PROGRAMMING","rating":800},
+	 {"contestId":921,"index":"01","name":"Unrated","type":"PROGRAMMING"},
+	 {"contestId":5,"index":"C","name":"Question","type":"QUESTION","rating":800}
+	],"problemStatistics":[]}`)
+	want := map[service_model.ProblemRef]string{ref("4/A"): "Watermelon", ref("999/B1"): "Old Two"}
 
-	client := New(Options{})
-	seen := map[service_model.ProblemRef]bool{}
-	for range 200 {
-		vp := client.VerificationProblem()
-		parsed, ok := ParseProblemURL(vp.URL)
-		assert.True(t, ok)
-		assert.Equal(t, parsed, vp.Problem)
-		assert.True(t, distinct[vp.Problem])
-		assert.NotEmpty(t, vp.Name)
-		seen[vp.Problem] = true
-	}
-	assert.Greater(t, len(seen), 1)
+	t.Run("picks old programming problems and caches the problemset", func(t *testing.T) {
+		t.Parallel()
+		api := newFakeAPI(t, problemset)
+
+		seen := map[service_model.ProblemRef]bool{}
+		for range 100 {
+			vp, err := api.client.RandomVerificationProblem(context.Background())
+			assert.NoError(t, err)
+			assert.Equal(t, want[vp.Problem], vp.Name, "%+v", vp)
+			parsed, parsedOK := ParseProblemURL(vp.URL)
+			assert.True(t, parsedOK, vp.URL)
+			assert.Equal(t, vp.Problem, parsed)
+			seen[vp.Problem] = true
+		}
+
+		assert.Len(t, seen, len(want))
+		assert.Equal(t, []recordedRequest{{"/problemset.problems", "", userAgent}}, api.requests)
+	})
+	t.Run("does not cache a failure", func(t *testing.T) {
+		t.Parallel()
+		api := newFakeAPI(t, failed(503, "boom"), problemset)
+
+		_, err := api.client.RandomVerificationProblem(context.Background())
+		assert.IsType(t, &judgeerr.UnavailableError{}, err)
+
+		vp, err := api.client.RandomVerificationProblem(context.Background())
+		assert.NoError(t, err)
+		assert.Contains(t, want, vp.Problem)
+		assert.Len(t, api.requests, 2)
+	})
+	t.Run("no old problems", func(t *testing.T) {
+		t.Parallel()
+		api := newFakeAPI(t, ok(`{"problems":[{"contestId":2000,"index":"A","name":"Newer","type":"PROGRAMMING","rating":800}]}`))
+
+		_, err := api.client.RandomVerificationProblem(context.Background())
+
+		assert.IsType(t, &judgeerr.UnavailableError{}, err)
+	})
 }

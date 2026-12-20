@@ -2,7 +2,6 @@ package judgeerr
 
 import "fmt"
 
-// JudgeError is the base for errors from an online-judge provider.
 type JudgeError struct {
 	Code         int
 	Message      string
@@ -20,12 +19,10 @@ func (e *JudgeError) Unwrap() error {
 	return e.WrappedError
 }
 
-// InvalidHandleError means the handle was rejected locally, before any request.
 type InvalidHandleError struct {
 	JudgeError
 }
 
-// HandleNotFoundError means the judge has no user with that handle.
 type HandleNotFoundError struct {
 	JudgeError
 }

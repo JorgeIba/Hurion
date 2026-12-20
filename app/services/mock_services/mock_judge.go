@@ -41,6 +41,21 @@ func (m *MockJudge) EXPECT() *MockJudgeMockRecorder {
 	return m.recorder
 }
 
+// CanonicalHandle mocks base method.
+func (m *MockJudge) CanonicalHandle(ctx context.Context, handle string) (string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CanonicalHandle", ctx, handle)
+	ret0, _ := ret[0].(string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CanonicalHandle indicates an expected call of CanonicalHandle.
+func (mr *MockJudgeMockRecorder) CanonicalHandle(ctx, handle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CanonicalHandle", reflect.TypeOf((*MockJudge)(nil).CanonicalHandle), ctx, handle)
+}
+
 // Code mocks base method.
 func (m *MockJudge) Code() service_model.JudgeCode {
 	m.ctrl.T.Helper()
@@ -69,19 +84,19 @@ func (mr *MockJudgeMockRecorder) DisplayName() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DisplayName", reflect.TypeOf((*MockJudge)(nil).DisplayName))
 }
 
-// LookupHandle mocks base method.
-func (m *MockJudge) LookupHandle(ctx context.Context, handle string) (string, error) {
+// MostRecentSubmissions mocks base method.
+func (m *MockJudge) MostRecentSubmissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LookupHandle", ctx, handle)
-	ret0, _ := ret[0].(string)
+	ret := m.ctrl.Call(m, "MostRecentSubmissions", ctx, handle, limit)
+	ret0, _ := ret[0].([]service_model.Submission)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// LookupHandle indicates an expected call of LookupHandle.
-func (mr *MockJudgeMockRecorder) LookupHandle(ctx, handle any) *gomock.Call {
+// MostRecentSubmissions indicates an expected call of MostRecentSubmissions.
+func (mr *MockJudgeMockRecorder) MostRecentSubmissions(ctx, handle, limit any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LookupHandle", reflect.TypeOf((*MockJudge)(nil).LookupHandle), ctx, handle)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MostRecentSubmissions", reflect.TypeOf((*MockJudge)(nil).MostRecentSubmissions), ctx, handle, limit)
 }
 
 // ParseProblemURL mocks base method.
@@ -99,31 +114,17 @@ func (mr *MockJudgeMockRecorder) ParseProblemURL(rawURL any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ParseProblemURL", reflect.TypeOf((*MockJudge)(nil).ParseProblemURL), rawURL)
 }
 
-// Submissions mocks base method.
-func (m *MockJudge) Submissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error) {
+// RandomVerificationProblem mocks base method.
+func (m *MockJudge) RandomVerificationProblem(ctx context.Context) (service_model.VerificationProblem, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Submissions", ctx, handle, limit)
-	ret0, _ := ret[0].([]service_model.Submission)
+	ret := m.ctrl.Call(m, "RandomVerificationProblem", ctx)
+	ret0, _ := ret[0].(service_model.VerificationProblem)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// Submissions indicates an expected call of Submissions.
-func (mr *MockJudgeMockRecorder) Submissions(ctx, handle, limit any) *gomock.Call {
+// RandomVerificationProblem indicates an expected call of RandomVerificationProblem.
+func (mr *MockJudgeMockRecorder) RandomVerificationProblem(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Submissions", reflect.TypeOf((*MockJudge)(nil).Submissions), ctx, handle, limit)
-}
-
-// VerificationProblem mocks base method.
-func (m *MockJudge) VerificationProblem() service_model.VerificationProblem {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "VerificationProblem")
-	ret0, _ := ret[0].(service_model.VerificationProblem)
-	return ret0
-}
-
-// VerificationProblem indicates an expected call of VerificationProblem.
-func (mr *MockJudgeMockRecorder) VerificationProblem() *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VerificationProblem", reflect.TypeOf((*MockJudge)(nil).VerificationProblem))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RandomVerificationProblem", reflect.TypeOf((*MockJudge)(nil).RandomVerificationProblem), ctx)
 }

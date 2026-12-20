@@ -1,70 +1,66 @@
 package codeforces
 
-// verificationProblems are rated 3000 or higher, so nobody solves one by accident.
-// Submissions are public: an easy problem would let someone wait for a classmate's own
-// compilation error on it and claim their handle.
-var verificationProblems = []struct {
-	contestID int
-	index     string
-	name      string
-}{
-	{57, "E", "Chess"},
-	{235, "D", "Graph Game"},
-	{346, "E", "Doodle Jump"},
-	{453, "D", "Little Pony and Elements of Harmony"},
-	{516, "E", "Drazil and His Happy Friends"},
-	{568, "E", "Longest Increasing Subsequence"},
-	{611, "H", "New Year  and Forgotten Tree"},
-	{666, "D", "Chain Reaction"},
-	{715, "E", "Complete the Permutations"},
-	{744, "E", "Hongcow Masters the Cyclic Shift"},
-	{780, "H", "Intranet of Buses"},
-	{833, "E", "Caramel Clouds"},
-	{868, "G", "El Toll Caves"},
-	{933, "E", "A Preponderant Reunion"},
-	{1010, "F", "Tree"},
-	{1043, "G", "Speckled Band"},
-	{1076, "G", "Array Game"},
-	{1098, "E", "Fedya the Potter"},
-	{1148, "G", "Gold Experience"},
-	{1179, "E", "Alesya and Discrete Math"},
-	{1210, "F2", "Marek and Matching (hard version)"},
-	{1242, "D", "Number Discovery"},
-	{1268, "D", "Invertation in Tournament"},
-	{1292, "F", "Nora's Toy Boxes"},
-	{1332, "G", "No Monotone Triples"},
-	{1368, "H1", "Breadboard Capacity (easy version)"},
-	{1408, "I", "Bitwise Magic"},
-	{1428, "H", "Rotary Laser Lock"},
-	{1458, "E", "Nim Shortcuts"},
-	{1482, "H", "Exam"},
-	{1510, "H", "Hard Optimization"},
-	{1534, "H", "Lost Nodes"},
-	{1558, "E", "Down Below"},
-	{1580, "F", "Problems for Codeforces"},
-	{1609, "H", "Pushing Robots"},
-	{1637, "H", "Minimize Inversions Number"},
-	{1666, "H", "Heroes of Might"},
-	{1704, "G", "Mio and Lucky Array"},
-	{1738, "H", "Palindrome Addicts"},
-	{1762, "G", "Unequal Adjacent Elements"},
-	{1776, "N", "Count Permutations"},
-	{1804, "H", "Code Lock"},
-	{1835, "E", "Old Mobile"},
-	{1864, "G", "Magic Square"},
-	{1886, "F", "Diamond Theft"},
-	{1912, "I", "Innovative Washing Machine"},
-	{1938, "M", "Zig-zag"},
-	{1967, "E1", "Again Counting Arrays (Easy Version)"},
-	{1989, "F", "Simultaneous Coloring"},
-	{2025, "G", "Variable Damage"},
-	{2039, "H2", "Cool Swap Walk (Hard Version)"},
-	{2052, "H", "Hunting Hoglins in Hogwarts"},
-	{2066, "E", "Tropical Season"},
-	{2077, "G", "RGB Walking"},
-	{2096, "H", "Wonderful XOR Problem"},
-	{2124, "I", "Lexicographic Partition"},
-	{2141, "I", "Color the Tree"},
-	{2161, "F", "SubMST"},
-	{2180, "G", "Balance"},
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+	"net/url"
+
+	"github.com/JorgeIba/Hurion/app/customerr/judgeerr"
+	"github.com/JorgeIba/Hurion/app/services/service_model"
+)
+
+// Problems from contests below this ID (before mid-2018) get few new submissions, so a
+// compilation error on one inside the verification window is unlikely to be someone else's.
+// Unrated problems are skipped: they include April Fools and output-only rounds.
+const oldContestIDLimit = 1000
+
+type problemsetProblem struct {
+	ContestID int    `json:"contestId"`
+	Index     string `json:"index"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	Rating    int    `json:"rating"`
+}
+
+func (c *Client) RandomVerificationProblem(ctx context.Context) (service_model.VerificationProblem, error) {
+	problems, err := c.loadOldProblems(ctx)
+	if err != nil {
+		return service_model.VerificationProblem{}, err
+	}
+	var b [8]byte
+	_, _ = rand.Read(b[:]) // never fails since Go 1.24
+	p := problems[binary.BigEndian.Uint64(b[:])%uint64(len(problems))]
+	return service_model.VerificationProblem{
+		Problem: service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: canonicalProblemKey(p.ContestID, p.Index)},
+		Name:    p.Name,
+		URL:     fmt.Sprintf("https://codeforces.com/problemset/problem/%d/%s", p.ContestID, p.Index),
+	}, nil
+}
+
+// loadOldProblems fetches the problemset once per client; old contests do not change.
+func (c *Client) loadOldProblems(ctx context.Context) ([]problemsetProblem, error) {
+	c.oldProblemsMu.Lock()
+	defer c.oldProblemsMu.Unlock()
+	if c.oldProblems != nil {
+		return c.oldProblems, nil
+	}
+	var result struct {
+		Problems []problemsetProblem `json:"problems"`
+	}
+	if err := c.get(ctx, "problemset.problems", url.Values{}, &result); err != nil {
+		return nil, err
+	}
+	var old []problemsetProblem
+	for _, p := range result.Problems {
+		if p.ContestID > 0 && p.ContestID < oldContestIDLimit && p.Type == "PROGRAMMING" && p.Rating > 0 && problemIndexPattern.MatchString(p.Index) {
+			old = append(old, p)
+		}
+	}
+	if len(old) == 0 {
+		return nil, judgeerr.NewUnavailableError("Codeforces returned no old problems to verify with", nil)
+	}
+	c.oldProblems = old
+	return old, nil
 }
