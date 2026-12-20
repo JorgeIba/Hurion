@@ -9,16 +9,17 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-const testJudgeB service_model.JudgeCode = "judge_b"
+const (
+	testJudgeB  service_model.JudgeCode = "judge_b"
+	rejectsURLs                         = ""
+)
 
-// newMockJudge returns a judge with the given code whose parser accepts every URL
-// with key match ("" means it never matches).
-func newMockJudge(ctrl *gomock.Controller, code service_model.JudgeCode, match string) *mock_services.MockJudge {
+func newMockJudge(ctrl *gomock.Controller, code service_model.JudgeCode, matchKey string) *mock_services.MockJudge {
 	j := mock_services.NewMockJudge(ctrl)
 	j.EXPECT().Code().Return(code).AnyTimes()
 	j.EXPECT().ParseProblemURL(gomock.Any()).DoAndReturn(
 		func(string) (service_model.ProblemRef, bool) {
-			return service_model.ProblemRef{Judge: code, Key: match}, match != ""
+			return service_model.ProblemRef{Judge: code, Key: matchKey}, matchKey != rejectsURLs
 		}).AnyTimes()
 	return j
 }
@@ -38,8 +39,8 @@ func TestNewJudgeRegistry_Rejects(t *testing.T) {
 			name: "duplicate code",
 			judges: func(ctrl *gomock.Controller) []Judge {
 				return []Judge{
-					newMockJudge(ctrl, service_model.JudgeCodeforces, ""),
-					newMockJudge(ctrl, service_model.JudgeCodeforces, ""),
+					newMockJudge(ctrl, service_model.JudgeCodeforces, rejectsURLs),
+					newMockJudge(ctrl, service_model.JudgeCodeforces, rejectsURLs),
 				}
 			},
 		},
@@ -60,8 +61,8 @@ func TestJudgeRegistry_CodesAndGet(t *testing.T) {
 	t.Parallel()
 	ctrl := gomock.NewController(t)
 
-	cf := newMockJudge(ctrl, service_model.JudgeCodeforces, "")
-	b := newMockJudge(ctrl, testJudgeB, "")
+	cf := newMockJudge(ctrl, service_model.JudgeCodeforces, rejectsURLs)
+	b := newMockJudge(ctrl, testJudgeB, rejectsURLs)
 	r, err := NewJudgeRegistry(b, cf)
 	assert.NoError(t, err)
 
@@ -84,24 +85,24 @@ func TestJudgeRegistry_MatchProblem(t *testing.T) {
 
 	codes := []service_model.JudgeCode{service_model.JudgeCodeforces, testJudgeB}
 	tests := []struct {
-		name    string
-		matches []string // one per judge; "" means that judge's parser rejects the URL
-		want    service_model.ProblemRef
-		wantOK  bool
+		name             string
+		matchKeyPerJudge []string
+		want             service_model.ProblemRef
+		wantOK           bool
 	}{
 		{
-			name:    "first match wins",
-			matches: []string{"1/A", "2/B"},
-			want:    service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: "1/A"},
-			wantOK:  true,
+			name:             "first match wins",
+			matchKeyPerJudge: []string{"1/A", "2/B"},
+			want:             service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: "1/A"},
+			wantOK:           true,
 		},
 		{
-			name:    "skips non-matching judge",
-			matches: []string{"", "2/B"},
-			want:    service_model.ProblemRef{Judge: testJudgeB, Key: "2/B"},
-			wantOK:  true,
+			name:             "skips non-matching judge",
+			matchKeyPerJudge: []string{rejectsURLs, "2/B"},
+			want:             service_model.ProblemRef{Judge: testJudgeB, Key: "2/B"},
+			wantOK:           true,
 		},
-		{name: "none match", matches: []string{"", ""}},
+		{name: "none match", matchKeyPerJudge: []string{rejectsURLs, rejectsURLs}},
 		{name: "empty registry"},
 	}
 
@@ -111,7 +112,7 @@ func TestJudgeRegistry_MatchProblem(t *testing.T) {
 			ctrl := gomock.NewController(t)
 
 			var judges []Judge
-			for i, m := range tt.matches {
+			for i, m := range tt.matchKeyPerJudge {
 				judges = append(judges, newMockJudge(ctrl, codes[i], m))
 			}
 			r, err := NewJudgeRegistry(judges...)

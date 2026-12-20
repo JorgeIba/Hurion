@@ -11,7 +11,6 @@ import (
 
 const testInterval = 2 * time.Second
 
-// fakeClock is a goroutine-safe clock whose sleep records durations and advances time.
 type fakeClock struct {
 	mu     sync.Mutex
 	t      time.Time
@@ -108,13 +107,12 @@ func TestLimiter_Wait_SleepCancelled(t *testing.T) {
 		return c.sleep(ctx, d)
 	})
 
-	assert.NoError(t, l.Wait(context.Background())) // takes the first slot
+	assert.NoError(t, l.Wait(context.Background()))
 	assert.ErrorIs(t, l.Wait(context.Background()), context.Canceled)
 
 	fail = false
 	assert.NoError(t, l.Wait(context.Background()))
-	// Still a full interval: the failed call did not push nextSlot.
-	assert.Equal(t, []time.Duration{testInterval}, c.recorded())
+	assert.Equal(t, []time.Duration{testInterval}, c.recorded(), "the failed call must not push the next slot")
 }
 
 func TestLimiter_Wait_Concurrent(t *testing.T) {
@@ -135,8 +133,6 @@ func TestLimiter_Wait_Concurrent(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Slots are serialized: one free call, then n-1 waits of exactly one interval,
-	// so the fake clock advanced by (n-1) intervals.
 	sleeps := c.recorded()
 	assert.Len(t, sleeps, n-1)
 	for _, d := range sleeps {

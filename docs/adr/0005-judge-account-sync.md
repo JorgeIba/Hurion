@@ -79,7 +79,9 @@ The port differs from the original stage 1 plan, and later stages must use these
 | --- | --- |
 | `VerificationProblem() VerificationProblem` | `RandomVerificationProblem(ctx) (VerificationProblem, error)` |
 | `LookupHandle(ctx, handle) (string, error)` | `CanonicalHandle(ctx, handle) (string, error)` |
-| `Submissions(ctx, handle, limit)` | `MostRecentSubmissions(ctx, handle, limit)`, newest first; `limit <= 0` means the full history |
+| `Submissions(ctx, handle, limit)` with `limit <= 0` for the full history | `MostRecentSubmissions(ctx, handle, count)` and `AllSubmissions(ctx, handle)`, both newest first |
+
+Stage 2 verification uses `MostRecentSubmissions`; stage 3 sync uses `AllSubmissions`. Two methods replace the plan's "`limit <= 0` means everything" rule, so each call site says which one it wants.
 
 `RandomVerificationProblem` takes a context and returns an error because it reads the problemset from the API (see Self-service verification), so starting a link must handle a judge error.
 

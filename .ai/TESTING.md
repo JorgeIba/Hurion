@@ -147,3 +147,16 @@ In this repo, that usually means checks across boundaries like:
 ### Scripted standards
 - **Use Mock Mode for QA/Scale Tests**: Run using `--mock-discord --script <file>.jsonl` to execute tests locally without spamming real Discord guilds.
 - **Fail Fast**: The script runner is designed to fail fast (`log.Fatalf`) on JSON unmarshal errors or unknown instructions to prevent execution corruption.
+
+---
+
+## Part 6: Live Tests Against External APIs
+
+### What live tests prove
+- Real third-party responses still match the shapes our decoders expect.
+- Facts that feed design decisions (for example, which Codeforces submissions `user.status` returns) are recorded from the real service.
+
+### Live test standards
+- **Build tag**: Live tests start with `//go:build live`, so `make test` and CI never run them or touch the network.
+- **Run by hand**: `go test -tags live -run TestLive -v ./app/providers/judges/codeforces/`. Paste the output into the PR's Verification section.
+- **No `t.Parallel()`**: Live tests share one client, so its process-wide rate limiter spaces every request.

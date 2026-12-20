@@ -1,4 +1,3 @@
-// Package codeforces implements the Judge port for codeforces.com.
 package codeforces
 
 import (

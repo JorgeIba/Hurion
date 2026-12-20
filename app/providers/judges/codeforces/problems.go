@@ -11,9 +11,6 @@ import (
 	"github.com/JorgeIba/Hurion/app/services/service_model"
 )
 
-// Problems from contests below this ID (before mid-2018) get few new submissions, so a
-// compilation error on one inside the verification window is unlikely to be someone else's.
-// Unrated problems are skipped: they include April Fools and output-only rounds.
 const oldContestIDLimit = 1000
 
 type problemsetProblem struct {
@@ -25,7 +22,7 @@ type problemsetProblem struct {
 }
 
 func (c *Client) RandomVerificationProblem(ctx context.Context) (service_model.VerificationProblem, error) {
-	problems, err := c.loadOldProblems(ctx)
+	problems, err := c.cachedOldProblems(ctx)
 	if err != nil {
 		return service_model.VerificationProblem{}, err
 	}
@@ -39,8 +36,7 @@ func (c *Client) RandomVerificationProblem(ctx context.Context) (service_model.V
 	}, nil
 }
 
-// loadOldProblems fetches the problemset once per client; old contests do not change.
-func (c *Client) loadOldProblems(ctx context.Context) ([]problemsetProblem, error) {
+func (c *Client) cachedOldProblems(ctx context.Context) ([]problemsetProblem, error) {
 	c.oldProblemsMu.Lock()
 	defer c.oldProblemsMu.Unlock()
 	if c.oldProblems != nil {
@@ -54,7 +50,9 @@ func (c *Client) loadOldProblems(ctx context.Context) ([]problemsetProblem, erro
 	}
 	var old []problemsetProblem
 	for _, p := range result.Problems {
-		if p.ContestID > 0 && p.ContestID < oldContestIDLimit && p.Type == "PROGRAMMING" && p.Rating > 0 && problemIndexPattern.MatchString(p.Index) {
+		isOld := p.ContestID > 0 && p.ContestID < oldContestIDLimit
+		isRatedProgramming := p.Type == "PROGRAMMING" && p.Rating > 0
+		if isOld && isRatedProgramming && problemIndexPattern.MatchString(p.Index) {
 			old = append(old, p)
 		}
 	}

@@ -20,17 +20,19 @@ import (
 )
 
 const (
-	defaultBaseURL = "https://codeforces.com/api"
-	userAgent      = "Hurion (+https://github.com/JorgeIba/Hurion)"
-	maxBodyBytes   = 64 << 20
+	defaultBaseURL             = "https://codeforces.com/api"
+	defaultHTTPTimeout         = 15 * time.Second
+	userAgent                  = "Hurion (+https://github.com/JorgeIba/Hurion)"
+	maxBodyBytes               = 64 << 20
+	minRequestInterval         = 2100 * time.Millisecond
+	maxAttemptsWhenRateLimited = 2
 )
 
 var (
 	_ services.Judge = (*Client)(nil)
 
-	handlePattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{3,24}$`)
-	// The rate limit is per process, so clients without an injected limiter share this one.
-	sharedLimiter = judges.NewLimiter(2100*time.Millisecond, time.Now, judges.SleepContext)
+	handlePattern      = regexp.MustCompile(`^[A-Za-z0-9_.-]{3,24}$`)
+	processWideLimiter = judges.NewLimiter(minRequestInterval, time.Now, judges.SleepContext)
 
 	verdicts = map[string]service_model.Verdict{
 		"OK":                      service_model.VerdictAccepted,
@@ -46,14 +48,12 @@ var (
 	}
 )
 
-// Options configures a Client; zero values pick the defaults.
 type Options struct {
-	BaseURL    string          // default "https://codeforces.com/api"
-	HTTPClient *http.Client    // default: 15 second timeout
-	Limiter    *judges.Limiter // default: the process-wide shared limiter
+	BaseURL    string
+	HTTPClient *http.Client
+	Limiter    *judges.Limiter
 }
 
-// Client calls the Codeforces API anonymously, without an API key.
 type Client struct {
 	baseURL  string
 	http     *http.Client
@@ -70,10 +70,10 @@ func New(opts Options) *Client {
 		c.baseURL = defaultBaseURL
 	}
 	if c.http == nil {
-		c.http = &http.Client{Timeout: 15 * time.Second}
+		c.http = &http.Client{Timeout: defaultHTTPTimeout}
 	}
 	if c.limiter == nil {
-		c.limiter = sharedLimiter
+		c.limiter = processWideLimiter
 	}
 	return c
 }
@@ -102,14 +102,17 @@ func (c *Client) CanonicalHandle(ctx context.Context, handle string) (string, er
 	return users[0].Handle, nil
 }
 
-func (c *Client) MostRecentSubmissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error) {
-	if err := validateHandle(handle); err != nil {
+func (c *Client) MostRecentSubmissions(ctx context.Context, handle string, count int) ([]service_model.Submission, error) {
+	return c.submissions(ctx, url.Values{"handle": {handle}, "from": {"1"}, "count": {strconv.Itoa(count)}})
+}
+
+func (c *Client) AllSubmissions(ctx context.Context, handle string) ([]service_model.Submission, error) {
+	return c.submissions(ctx, url.Values{"handle": {handle}})
+}
+
+func (c *Client) submissions(ctx context.Context, params url.Values) ([]service_model.Submission, error) {
+	if err := validateHandle(params.Get("handle")); err != nil {
 		return nil, err
-	}
-	params := url.Values{"handle": {handle}}
-	if limit > 0 {
-		params.Set("from", "1")
-		params.Set("count", strconv.Itoa(limit))
 	}
 	var rows []struct {
 		ID                  int64  `json:"id"`
@@ -149,9 +152,8 @@ func validateHandle(handle string) error {
 	return nil
 }
 
-// get retries once on "Call limit exceeded".
 func (c *Client) get(ctx context.Context, method string, params url.Values, result any) error {
-	for attempt := 0; ; attempt++ {
+	for attempt := 1; ; attempt++ {
 		if err := c.limiter.Wait(ctx); err != nil {
 			return judgeerr.NewUnavailableError("Codeforces request was cancelled", err)
 		}
@@ -165,7 +167,7 @@ func (c *Client) get(ctx context.Context, method string, params url.Values, resu
 			}
 			return nil
 		case strings.Contains(comment, "Call limit exceeded"):
-			if attempt == 1 {
+			if attempt == maxAttemptsWhenRateLimited {
 				return judgeerr.NewRateLimitedError("Codeforces is rate limiting requests", nil)
 			}
 		case strings.Contains(comment, "not found"):
@@ -176,8 +178,8 @@ func (c *Client) get(ctx context.Context, method string, params url.Values, resu
 	}
 }
 
-// fetchEnvelope decodes the envelope whatever the HTTP status: Codeforces answers a bad
-// handle with HTTP 400 and a FAILED envelope.
+// Codeforces answers some failures, such as an unknown handle, with HTTP 400 and a
+// FAILED envelope, so the HTTP status is ignored and the envelope is always decoded.
 func (c *Client) fetchEnvelope(ctx context.Context, method string, params url.Values) (status, comment string, result json.RawMessage, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/"+method+"?"+params.Encode(), nil)
 	if err != nil {

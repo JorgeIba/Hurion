@@ -27,14 +27,10 @@ type HandleNotFoundError struct {
 	JudgeError
 }
 
-// RateLimitedError means the judge was still rate limiting after the retry.
 type RateLimitedError struct {
 	JudgeError
 }
 
-// UnavailableError covers network failure, timeout, non-JSON or 5xx responses, an
-// unexpected FAILED status, and a cancelled or expired context (wrapping ctx.Err(),
-// so errors.Is(err, context.DeadlineExceeded) works).
 type UnavailableError struct {
 	JudgeError
 }

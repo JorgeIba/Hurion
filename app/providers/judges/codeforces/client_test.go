@@ -28,7 +28,6 @@ type recordedRequest struct {
 	path, query, userAgent string
 }
 
-// fakeAPI serves canned responses in order (the last one repeats) and records requests.
 type fakeAPI struct {
 	mu        sync.Mutex
 	responses []canned
@@ -37,8 +36,6 @@ type fakeAPI struct {
 	client    *Client
 }
 
-// newFakeAPI returns a client wired to a test server. The limiter's clock never advances,
-// so every Wait after the first records exactly one sleep: waits == sleeps + 1.
 func newFakeAPI(t *testing.T, responses ...canned) *fakeAPI {
 	t.Helper()
 	api := &fakeAPI{responses: responses}
@@ -116,32 +113,42 @@ const submissionsBody = `[
  {"id":1,"creationTimeSeconds":1700000100,"verdict":"WRONG_ANSWER","problem":{"index":"A"}}
 ]`
 
-func TestMostRecentSubmissions(t *testing.T) {
+func TestSubmissions(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name      string
-		limit     int
+		fetch     func(*Client) ([]service_model.Submission, error)
 		wantQuery string
 	}{
-		{"full history", 0, "handle=tourist"},
-		{"negative limit", -1, "handle=tourist"},
-		{"limited", 20, "count=20&from=1&handle=tourist"},
+		{
+			name: "all",
+			fetch: func(c *Client) ([]service_model.Submission, error) {
+				return c.AllSubmissions(context.Background(), "tourist")
+			},
+			wantQuery: "handle=tourist",
+		},
+		{
+			name: "most recent",
+			fetch: func(c *Client) ([]service_model.Submission, error) {
+				return c.MostRecentSubmissions(context.Background(), "tourist", 20)
+			},
+			wantQuery: "count=20&from=1&handle=tourist",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			api := newFakeAPI(t, ok(submissionsBody))
 
-			got, err := api.client.MostRecentSubmissions(context.Background(), "tourist", tc.limit)
+			got, err := tc.fetch(api.client)
 
 			assert.NoError(t, err)
 			assert.Equal(t, []recordedRequest{{"/user.status", tc.wantQuery, userAgent}}, api.requests)
-			// The submission without contestId is skipped; order is preserved.
 			assert.Equal(t, []service_model.Submission{
 				{ID: 3, Problem: ref("1520/B"), Verdict: service_model.VerdictAccepted, SubmittedAt: time.Unix(1700000300, 0).UTC()},
 				{ID: 2, Problem: ref("102222/A"), Verdict: service_model.VerdictPending, SubmittedAt: time.Unix(1700000200, 0).UTC()},
-			}, got)
+			}, got, "keeps newest-first order and skips the submission without contestId")
 		})
 	}
 }
@@ -153,8 +160,9 @@ func ref(key string) service_model.ProblemRef {
 func TestVerdictMapping(t *testing.T) {
 	t.Parallel()
 
+	const absentVerdict = ""
 	tests := []struct {
-		verdict string // empty means the field is absent
+		verdict string
 		want    service_model.Verdict
 	}{
 		{"OK", service_model.VerdictAccepted},
@@ -164,7 +172,7 @@ func TestVerdictMapping(t *testing.T) {
 		{"IDLENESS_LIMIT_EXCEEDED", service_model.VerdictTimeLimit},
 		{"MEMORY_LIMIT_EXCEEDED", service_model.VerdictMemoryLimit},
 		{"RUNTIME_ERROR", service_model.VerdictRuntimeError},
-		{"", service_model.VerdictPending},
+		{absentVerdict, service_model.VerdictPending},
 		{"TESTING", service_model.VerdictPending},
 		{"SUBMITTED", service_model.VerdictPending},
 		{"PRESENTATION_ERROR", service_model.VerdictOther},
@@ -174,14 +182,14 @@ func TestVerdictMapping(t *testing.T) {
 	var rows []string
 	for i, tc := range tests {
 		field := ""
-		if tc.verdict != "" {
+		if tc.verdict != absentVerdict {
 			field = fmt.Sprintf(`"verdict":%q,`, tc.verdict)
 		}
 		rows = append(rows, fmt.Sprintf(`{"id":%d,"creationTimeSeconds":1,%s"problem":{"contestId":1,"index":"A"}}`, i, field))
 	}
 	api := newFakeAPI(t, ok("["+strings.Join(rows, ",")+"]"))
 
-	got, err := api.client.MostRecentSubmissions(context.Background(), "tourist", 0)
+	got, err := api.client.AllSubmissions(context.Background(), "tourist")
 
 	assert.NoError(t, err)
 	if assert.Len(t, got, len(tests)) {
@@ -197,7 +205,7 @@ func TestKeysAgree(t *testing.T) {
 	var rows []string
 	var want []service_model.ProblemRef
 	for _, tc := range urlCases {
-		if tc.wantKey == "" {
+		if tc.wantKey == noMatch {
 			continue
 		}
 		parsed, ok := ParseProblemURL(tc.input)
@@ -208,7 +216,7 @@ func TestKeysAgree(t *testing.T) {
 	}
 	api := newFakeAPI(t, ok("["+strings.Join(rows, ",")+"]"))
 
-	subs, err := api.client.MostRecentSubmissions(context.Background(), "tourist", 0)
+	subs, err := api.client.AllSubmissions(context.Background(), "tourist")
 
 	assert.NoError(t, err)
 	if assert.Len(t, subs, len(want)) {
@@ -232,7 +240,7 @@ func TestCallLimitRetry(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, "tourist", got)
 		assert.Len(t, api.requests, 2)
-		assert.Equal(t, []time.Duration{time.Second}, api.sleeps) // 2 waits: only the second sleeps
+		assert.Equal(t, []time.Duration{time.Second}, api.sleeps, "only the retry waits for the limiter")
 	})
 	t.Run("gives up after one retry", func(t *testing.T) {
 		t.Parallel()
@@ -300,7 +308,7 @@ func TestTimeouts(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 
-		_, err := api.client.MostRecentSubmissions(ctx, "tourist", 0)
+		_, err := api.client.AllSubmissions(ctx, "tourist")
 
 		assert.IsType(t, &judgeerr.UnavailableError{}, err)
 		assert.ErrorIs(t, err, context.Canceled)
@@ -314,7 +322,7 @@ func TestNewDefaults(t *testing.T) {
 	a, b := New(Options{}), New(Options{})
 
 	assert.Same(t, a.limiter, b.limiter)
-	assert.Same(t, sharedLimiter, a.limiter)
+	assert.Same(t, processWideLimiter, a.limiter)
 	assert.Equal(t, "https://codeforces.com/api", a.baseURL)
 	assert.Equal(t, 15*time.Second, a.http.Timeout)
 	assert.Equal(t, service_model.JudgeCodeforces, a.Code())

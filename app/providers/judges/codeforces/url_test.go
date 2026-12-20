@@ -8,11 +8,12 @@ import (
 	"github.com/JorgeIba/Hurion/app/services/service_model"
 )
 
-// urlCases are shared with the "keys agree" client test.
+const noMatch = ""
+
 var urlCases = []struct {
 	name    string
 	input   string
-	wantKey string // empty means no match
+	wantKey string
 }{
 	{"contest", "https://codeforces.com/contest/1520/problem/B", "1520/B"},
 	{"problemset http", "http://codeforces.com/problemset/problem/4/A", "4/A"},
@@ -25,21 +26,21 @@ var urlCases = []struct {
 	{"uppercase host", "https://CODEFORCES.COM/contest/1/problem/A", "1/A"},
 	{"digit index", "https://codeforces.com/contest/921/problem/03", "921/03"},
 	{"single digit index", "https://codeforces.com/contest/1520/problem/1", "1520/1"},
-	{"group", "https://codeforces.com/group/abc/contest/123/problem/A", ""},
-	{"contest without problem", "https://codeforces.com/contest/1520", ""},
-	{"suffix host", "https://codeforces.com.evil.com/contest/1/problem/A", ""},
-	{"prefix host", "https://evilcodeforces.com/contest/1/problem/A", ""},
-	{"other judge", "https://atcoder.jp/contests/abc100/tasks/abc100_a", ""},
-	{"ftp scheme", "ftp://codeforces.com/contest/1/problem/A", ""},
-	{"leading zero", "https://codeforces.com/contest/01/problem/A", ""},
-	{"empty index", "https://codeforces.com/contest/1/problem/", ""},
-	{"missing index segment", "https://codeforces.com/contest/1/problem", ""},
-	{"long index", "https://codeforces.com/contest/1/problem/AB123", ""},
-	{"zero contest", "https://codeforces.com/problemset/problem/0/A", ""},
-	{"huge contest", "https://codeforces.com/contest/99999999999999999999/problem/A", ""},
-	{"explicit port", "https://codeforces.com:8080/contest/1/problem/A", ""},
-	{"extra path", "https://codeforces.com/contest/1/problem/A/extra", ""},
-	{"not a url", "not a url", ""},
+	{"group", "https://codeforces.com/group/abc/contest/123/problem/A", noMatch},
+	{"contest without problem", "https://codeforces.com/contest/1520", noMatch},
+	{"suffix host", "https://codeforces.com.evil.com/contest/1/problem/A", noMatch},
+	{"prefix host", "https://evilcodeforces.com/contest/1/problem/A", noMatch},
+	{"other judge", "https://atcoder.jp/contests/abc100/tasks/abc100_a", noMatch},
+	{"ftp scheme", "ftp://codeforces.com/contest/1/problem/A", noMatch},
+	{"leading zero", "https://codeforces.com/contest/01/problem/A", noMatch},
+	{"empty index", "https://codeforces.com/contest/1/problem/", noMatch},
+	{"missing index segment", "https://codeforces.com/contest/1/problem", noMatch},
+	{"long index", "https://codeforces.com/contest/1/problem/AB123", noMatch},
+	{"zero contest", "https://codeforces.com/problemset/problem/0/A", noMatch},
+	{"huge contest", "https://codeforces.com/contest/99999999999999999999/problem/A", noMatch},
+	{"explicit port", "https://codeforces.com:8080/contest/1/problem/A", noMatch},
+	{"extra path", "https://codeforces.com/contest/1/problem/A/extra", noMatch},
+	{"not a url", "not a url", noMatch},
 }
 
 func TestParseProblemURL(t *testing.T) {
@@ -51,8 +52,8 @@ func TestParseProblemURL(t *testing.T) {
 
 			got, ok := ParseProblemURL(tc.input)
 
-			assert.Equal(t, tc.wantKey != "", ok)
-			if tc.wantKey != "" {
+			assert.Equal(t, tc.wantKey != noMatch, ok)
+			if tc.wantKey != noMatch {
 				assert.Equal(t, service_model.ProblemRef{Judge: service_model.JudgeCodeforces, Key: tc.wantKey}, got)
 			} else {
 				assert.Equal(t, service_model.ProblemRef{}, got)

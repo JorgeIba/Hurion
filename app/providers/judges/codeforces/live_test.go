@@ -16,8 +16,6 @@ import (
 	"github.com/JorgeIba/Hurion/app/customerr/judgeerr"
 )
 
-// One client for all live tests, so they share the process-wide rate limiter.
-// Run sequentially: go test -tags live -run TestLive -v ./app/providers/judges/codeforces/
 var liveClient = New(Options{})
 
 func liveContext(t *testing.T) context.Context {
@@ -60,8 +58,7 @@ func TestLiveRandomVerificationProblem(t *testing.T) {
 	t.Logf("verification problem: %+v (%d old problems)", vp, len(liveClient.oldProblems))
 }
 
-// Records a fact for ADR 0005: whether gym submissions appear in user.status. Never fails on it.
-func TestLiveGymCoverage(t *testing.T) {
+func TestLiveLogsWhetherGymSubmissionsAppearInUserStatus(t *testing.T) {
 	var rows []struct {
 		Author struct {
 			Ghost   bool `json:"ghost"`

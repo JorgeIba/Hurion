@@ -15,11 +15,10 @@ type Judge interface {
 	ParseProblemURL(rawURL string) (service_model.ProblemRef, bool)
 	RandomVerificationProblem(ctx context.Context) (service_model.VerificationProblem, error)
 	CanonicalHandle(ctx context.Context, handle string) (string, error)
-	// limit <= 0 means the full history.
-	MostRecentSubmissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error)
+	MostRecentSubmissions(ctx context.Context, handle string, count int) ([]service_model.Submission, error)
+	AllSubmissions(ctx context.Context, handle string) ([]service_model.Submission, error)
 }
 
-// A nil or empty JudgeRegistry is valid and matches nothing.
 type JudgeRegistry struct {
 	judges []Judge
 }
@@ -50,7 +49,6 @@ func (r *JudgeRegistry) Get(code service_model.JudgeCode) (Judge, bool) {
 	return nil, false
 }
 
-// Codes are in registration order.
 func (r *JudgeRegistry) Codes() []service_model.JudgeCode {
 	if r == nil {
 		return nil
@@ -62,7 +60,6 @@ func (r *JudgeRegistry) Codes() []service_model.JudgeCode {
 	return codes
 }
 
-// MatchProblem uses the first judge whose parser accepts rawURL.
 func (r *JudgeRegistry) MatchProblem(rawURL string) (service_model.ProblemRef, bool) {
 	if r == nil {
 		return service_model.ProblemRef{}, false

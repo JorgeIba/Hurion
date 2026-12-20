@@ -41,6 +41,21 @@ func (m *MockJudge) EXPECT() *MockJudgeMockRecorder {
 	return m.recorder
 }
 
+// AllSubmissions mocks base method.
+func (m *MockJudge) AllSubmissions(ctx context.Context, handle string) ([]service_model.Submission, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AllSubmissions", ctx, handle)
+	ret0, _ := ret[0].([]service_model.Submission)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AllSubmissions indicates an expected call of AllSubmissions.
+func (mr *MockJudgeMockRecorder) AllSubmissions(ctx, handle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AllSubmissions", reflect.TypeOf((*MockJudge)(nil).AllSubmissions), ctx, handle)
+}
+
 // CanonicalHandle mocks base method.
 func (m *MockJudge) CanonicalHandle(ctx context.Context, handle string) (string, error) {
 	m.ctrl.T.Helper()
@@ -85,18 +100,18 @@ func (mr *MockJudgeMockRecorder) DisplayName() *gomock.Call {
 }
 
 // MostRecentSubmissions mocks base method.
-func (m *MockJudge) MostRecentSubmissions(ctx context.Context, handle string, limit int) ([]service_model.Submission, error) {
+func (m *MockJudge) MostRecentSubmissions(ctx context.Context, handle string, count int) ([]service_model.Submission, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "MostRecentSubmissions", ctx, handle, limit)
+	ret := m.ctrl.Call(m, "MostRecentSubmissions", ctx, handle, count)
 	ret0, _ := ret[0].([]service_model.Submission)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // MostRecentSubmissions indicates an expected call of MostRecentSubmissions.
-func (mr *MockJudgeMockRecorder) MostRecentSubmissions(ctx, handle, limit any) *gomock.Call {
+func (mr *MockJudgeMockRecorder) MostRecentSubmissions(ctx, handle, count any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MostRecentSubmissions", reflect.TypeOf((*MockJudge)(nil).MostRecentSubmissions), ctx, handle, limit)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MostRecentSubmissions", reflect.TypeOf((*MockJudge)(nil).MostRecentSubmissions), ctx, handle, count)
 }
 
 // ParseProblemURL mocks base method.

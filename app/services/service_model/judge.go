@@ -12,10 +12,8 @@ type JudgeCode string
 
 const JudgeCodeforces JudgeCode = "codeforces"
 
-// KnownJudgeCodes lists judges in the order commands offer them.
 var KnownJudgeCodes = []JudgeCode{JudgeCodeforces}
 
-// ParseJudgeCode trims and lowercases input; unknown codes return a ValidationError.
 func ParseJudgeCode(raw string) (JudgeCode, error) {
 	code := JudgeCode(strings.ToLower(strings.TrimSpace(raw)))
 	for _, known := range KnownJudgeCodes {
@@ -31,8 +29,6 @@ func ParseJudgeCode(raw string) (JudgeCode, error) {
 		fmt.Sprintf("invalid judge. Valid options: %s", strings.Join(options, ", ")), nil)
 }
 
-// ProblemRef identifies a problem on one judge. Key is judge-specific and canonical
-// (Codeforces: "<contestId>/<INDEX>", e.g. "1520/B", "102222/A").
 type ProblemRef struct {
 	Judge JudgeCode
 	Key   string
@@ -47,7 +43,7 @@ const (
 	VerdictTimeLimit        Verdict = "time_limit"
 	VerdictMemoryLimit      Verdict = "memory_limit"
 	VerdictRuntimeError     Verdict = "runtime_error"
-	VerdictPending          Verdict = "pending" // still judging or verdict absent
+	VerdictPending          Verdict = "pending"
 	VerdictOther            Verdict = "other"
 )
 
@@ -58,7 +54,6 @@ type Submission struct {
 	SubmittedAt time.Time
 }
 
-// VerificationProblem is where a user submits a compilation error to prove ownership.
 type VerificationProblem struct {
 	Problem ProblemRef
 	Name    string
