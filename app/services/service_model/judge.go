@@ -14,6 +14,12 @@ const JudgeCodeforces JudgeCode = "codeforces"
 
 var KnownJudgeCodes = []JudgeCode{JudgeCodeforces}
 
+var judgeDisplayNames = map[JudgeCode]string{
+	JudgeCodeforces: "Codeforces",
+}
+
+func (c JudgeCode) DisplayName() string { return judgeDisplayNames[c] }
+
 func ParseJudgeCode(raw string) (JudgeCode, error) {
 	code := JudgeCode(strings.ToLower(strings.TrimSpace(raw)))
 	for _, known := range KnownJudgeCodes {
@@ -58,4 +64,12 @@ type VerificationProblem struct {
 	Problem ProblemRef
 	Name    string
 	URL     string
+}
+
+type JudgeAccount struct {
+	UserID       string
+	Judge        JudgeCode
+	Handle       string
+	VerifiedAt   time.Time
+	LastSyncedAt *time.Time
 }

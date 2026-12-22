@@ -5,9 +5,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/JorgeIba/Hurion/app/authorization"
 	appbot "github.com/JorgeIba/Hurion/app/bot"
+	"github.com/JorgeIba/Hurion/app/controllers/judge"
 	"github.com/JorgeIba/Hurion/app/controllers/mentor"
 	"github.com/JorgeIba/Hurion/app/data"
 	"github.com/JorgeIba/Hurion/app/dispatcher"
@@ -28,6 +30,8 @@ const (
 type workflowEnv struct {
 	ProblemController *mentor.ProblemInteractionController
 	ACController      *mentor.ACInteractionController
+	JudgeController   *judge.InteractionController
+	Judge             *fakeJudge
 	Bot               *appbot.Bot
 	DB                *data.DB
 	Services          *services.Services
@@ -64,7 +68,11 @@ func setupWorkflowEnv(t *testing.T, configs ...appbot.BotConfig) *workflowEnv {
 	client := &recordingDiscordInteractionClient{t: t}
 	responder := dispatcher.NewDiscordInteractionResponder(client)
 	auth := authorization.New(authorization.NewDiscordRoleSource(discord, testGuildID), "admin_role", "mentor_role", nil)
-	svcs := services.NewServices(db, auth)
+	fakeJudges := newFakeJudge()
+	judges, err := services.NewJudgeRegistry(fakeJudges)
+	require.NoError(t, err)
+	svcs := services.NewServicesWithJudges(db, auth, judges)
+	svcs.JudgeAccount.Now = func() time.Time { return judgeTestNow }
 	problemInteractionController := mentor.NewProblemInteractionController(svcs, responder)
 	session := &discordgo.Session{
 		State: &discordgo.State{
@@ -77,6 +85,8 @@ func setupWorkflowEnv(t *testing.T, configs ...appbot.BotConfig) *workflowEnv {
 	return &workflowEnv{
 		ProblemController: problemInteractionController,
 		ACController:      mentor.NewACInteractionController(svcs, discord, responder),
+		JudgeController:   judge.NewInteractionController(svcs, responder),
+		Judge:             fakeJudges,
 		Bot:               appbot.NewBot(svcs, discord, sender, responder, cfg),
 		DB:                db,
 		Services:          svcs,
@@ -88,7 +98,7 @@ func setupWorkflowEnv(t *testing.T, configs ...appbot.BotConfig) *workflowEnv {
 }
 
 func (env *workflowEnv) handleInteractionEvent(event *discordgo.InteractionCreate) {
-	env.Bot.HandleInteractionEvent(nil, event, env.ProblemController, env.ACController)
+	env.Bot.HandleInteractionEvent(nil, event, env.ProblemController, env.ACController, env.JudgeController)
 }
 
 func (env *workflowEnv) sendMessage(t *testing.T, userID, displayName, content string) {

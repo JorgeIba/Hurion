@@ -11,8 +11,16 @@ import (
 	"github.com/mattn/go-sqlite3"
 )
 
+type sqlExecer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
 // EnsureUser ensures that a user with the given ID and display name exists in the database.
 func (db *DB) EnsureUser(user User) error {
+	return ensureUser(db.conn, user)
+}
+
+func ensureUser(execer sqlExecer, user User) error {
 	// Update displayname if the user already exists, but only if the new display name is not empty and not "Unknown"
 	query := `
 		INSERT INTO users (user_id, display_name)
@@ -24,7 +32,7 @@ func (db *DB) EnsureUser(user User) error {
 			END;
 	`
 
-	if _, err := db.conn.Exec(query, user.UserID, user.DisplayName); err != nil {
+	if _, err := execer.Exec(query, user.UserID, user.DisplayName); err != nil {
 		return dataerr.NewQueryError(fmt.Sprintf("could not ensure user %s", user.UserID), err)
 	}
 
@@ -1121,4 +1129,112 @@ func (db *DB) GetACValidationData(targets []ACKey) (map[ACKey]ACValidationData, 
 		return nil, dataerr.NewQueryError("could not iterate AC validation data", err)
 	}
 	return validationDataByAC, nil
+}
+
+const judgeAccountColumns = "user_id, judge, handle, verified_at, last_synced_at"
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanJudgeAccount(row rowScanner) (JudgeAccount, error) {
+	var account JudgeAccount
+	var lastSyncedAt sql.NullTime
+	if err := row.Scan(&account.UserID, &account.Judge, &account.Handle, &account.VerifiedAt, &lastSyncedAt); err != nil {
+		return JudgeAccount{}, err
+	}
+	if lastSyncedAt.Valid {
+		account.LastSyncedAt = &lastSyncedAt.Time
+	}
+	return account, nil
+}
+
+func (db *DB) GetJudgeAccountsByUserID(userID string) ([]JudgeAccount, error) {
+	rows, err := db.conn.Query("SELECT "+judgeAccountColumns+" FROM judge_accounts WHERE user_id = ? ORDER BY judge", userID)
+	if err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("could not get judge accounts for user %s", userID), err)
+	}
+	defer rows.Close()
+
+	accounts := []JudgeAccount{}
+	for rows.Next() {
+		account, err := scanJudgeAccount(rows)
+		if err != nil {
+			return nil, dataerr.NewQueryError(fmt.Sprintf("could not scan judge account for user %s", userID), err)
+		}
+		accounts = append(accounts, account)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, dataerr.NewQueryError(fmt.Sprintf("could not iterate judge accounts for user %s", userID), err)
+	}
+	return accounts, nil
+}
+
+func (db *DB) GetJudgeAccount(userID, judge string) (JudgeAccount, error) {
+	row := db.conn.QueryRow("SELECT "+judgeAccountColumns+" FROM judge_accounts WHERE user_id = ? AND judge = ?", userID, judge)
+	account, err := scanJudgeAccount(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return JudgeAccount{}, dataerr.NewNotFoundError(fmt.Sprintf("no %s account for user %s", judge, userID), err)
+	}
+	if err != nil {
+		return JudgeAccount{}, dataerr.NewQueryError(fmt.Sprintf("could not get %s account for user %s", judge, userID), err)
+	}
+	return account, nil
+}
+
+func (db *DB) GetJudgeAccountByHandle(judge, handle string) (JudgeAccount, error) {
+	row := db.conn.QueryRow("SELECT "+judgeAccountColumns+" FROM judge_accounts WHERE judge = ? AND handle = ?", judge, handle)
+	account, err := scanJudgeAccount(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return JudgeAccount{}, dataerr.NewNotFoundError(fmt.Sprintf("no %s account with handle %s", judge, handle), err)
+	}
+	if err != nil {
+		return JudgeAccount{}, dataerr.NewQueryError(fmt.Sprintf("could not get %s account with handle %s", judge, handle), err)
+	}
+	return account, nil
+}
+
+func (db *DB) SaveJudgeAccount(account JudgeAccount, user User) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return dataerr.NewQueryError("could not begin judge account save", err)
+	}
+	defer tx.Rollback()
+
+	if err := ensureUser(tx, user); err != nil {
+		return err
+	}
+
+	upsert := `
+		INSERT INTO judge_accounts (user_id, judge, handle)
+		VALUES (?, ?, ?)
+		ON CONFLICT(user_id, judge) DO UPDATE SET
+			handle = excluded.handle,
+			verified_at = CURRENT_TIMESTAMP,
+			last_synced_at = NULL
+	`
+	if _, err := tx.Exec(upsert, account.UserID, account.Judge, account.Handle); err != nil {
+		if sqliteErr, ok := errors.AsType[sqlite3.Error](err); ok && sqliteErr.ExtendedCode == sqlite3.ErrConstraintUnique {
+			return dataerr.NewRowConflictError(fmt.Sprintf("%s handle %s belongs to another user", account.Judge, account.Handle), err)
+		}
+		return dataerr.NewQueryError(fmt.Sprintf("could not save %s account for user %s", account.Judge, account.UserID), err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return dataerr.NewQueryError("could not commit judge account save", err)
+	}
+	notifyDataChanged()
+	return nil
+}
+
+func (db *DB) DeleteJudgeAccount(userID, judge string) (bool, error) {
+	result, err := db.conn.Exec("DELETE FROM judge_accounts WHERE user_id = ? AND judge = ?", userID, judge)
+	if err != nil {
+		return false, dataerr.NewQueryError(fmt.Sprintf("could not delete %s account for user %s", judge, userID), err)
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, dataerr.NewQueryError("could not read judge account delete result", err)
+	}
+	return rows > 0, nil
 }

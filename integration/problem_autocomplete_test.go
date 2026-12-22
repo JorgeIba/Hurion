@@ -102,7 +102,7 @@ func TestIntegration_ProblemAutocompleteReadsChannelClassWithoutChangingACState(
 				responder := &autocompleteResultRecorder{}
 				bot := appbot.NewBot(env.Services, nil, env.Dispatcher, responder, appbot.BotConfig{GuildID: "guild"})
 				// There is no mentor/AC command controller: this is a read interaction.
-				bot.HandleInteractionEvent(nil, event, nil, nil)
+				bot.HandleInteractionEvent(nil, event, nil, nil, nil)
 
 				require.Len(t, responder.responses, 1)
 				response := responder.responses[0]

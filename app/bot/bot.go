@@ -92,7 +92,7 @@ func (bot *Bot) ConfigureSession(s *discordgo.Session) {
 	s.StateEnabled = true
 }
 
-func (bot *Bot) RegisterHandlers(s *discordgo.Session, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController) {
+func (bot *Bot) RegisterHandlers(s *discordgo.Session, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController, judgeInteractionController context.JudgeInteractionController) {
 	if s == nil {
 		return
 	}
@@ -104,7 +104,7 @@ func (bot *Bot) RegisterHandlers(s *discordgo.Session, problemInteractionControl
 		bot.HandleReactionEvent(r)
 	})
 	s.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-		bot.HandleInteractionEvent(s, i, problemInteractionController, acInteractionController)
+		bot.HandleInteractionEvent(s, i, problemInteractionController, acInteractionController, judgeInteractionController)
 	})
 }
 
@@ -212,7 +212,7 @@ func (bot *Bot) reactionHandler(r *discordgo.MessageReactionAdd) {
 	}
 }
 
-func (bot *Bot) HandleInteractionEvent(s *discordgo.Session, event *discordgo.InteractionCreate, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController) {
+func (bot *Bot) HandleInteractionEvent(s *discordgo.Session, event *discordgo.InteractionCreate, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController, judgeInteractionController context.JudgeInteractionController) {
 	defer recoverHandlerPanic("interaction event")
 
 	if event == nil || event.Interaction == nil {
@@ -238,10 +238,10 @@ func (bot *Bot) HandleInteractionEvent(s *discordgo.Session, event *discordgo.In
 		}
 	}
 
-	bot.interactionHandler(event, problemInteractionController, acInteractionController)
+	bot.interactionHandler(event, problemInteractionController, acInteractionController, judgeInteractionController)
 }
 
-func (bot *Bot) interactionHandler(event *discordgo.InteractionCreate, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController) {
+func (bot *Bot) interactionHandler(event *discordgo.InteractionCreate, problemInteractionController context.ProblemInteractionController, acInteractionController context.ACInteractionController, judgeInteractionController context.JudgeInteractionController) {
 	if event.GuildID != bot.guildID {
 		bot.respondUnavailableInteraction(event, "This interaction is only available in the configured server.")
 		return
@@ -252,6 +252,7 @@ func (bot *Bot) interactionHandler(event *discordgo.InteractionCreate, problemIn
 		Dispatcher:             bot.interactionResponder,
 		ProblemController:      problemInteractionController,
 		ACController:           acInteractionController,
+		JudgeController:        judgeInteractionController,
 		AutocompleteController: bot.autocompleteController,
 	}
 	switch event.Type {

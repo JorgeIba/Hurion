@@ -92,3 +92,11 @@ func (p *Problem) GetTopic() string {
 	}
 	return *p.Topic
 }
+
+type JudgeAccount struct {
+	UserID       string
+	Judge        string
+	Handle       string
+	VerifiedAt   time.Time
+	LastSyncedAt *time.Time
+}
