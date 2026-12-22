@@ -63,6 +63,17 @@ var interactionCommandMap = map[string]map[string]InteractionRouter{
 			c.ACController.HandleAddACBatchInteraction(c.Interaction)
 		},
 	},
+	discordcommands.JudgeCommandName: {
+		discordcommands.JudgeLinkCommandName: func(c *context.InteractionContext) {
+			c.JudgeController.HandleLinkInteraction(c.Interaction)
+		},
+		discordcommands.JudgeUnlinkCommandName: func(c *context.InteractionContext) {
+			c.JudgeController.HandleUnlinkInteraction(c.Interaction)
+		},
+		discordcommands.JudgeWhoisCommandName: func(c *context.InteractionContext) {
+			c.JudgeController.HandleWhoisInteraction(c.Interaction)
+		},
+	},
 	discordcommands.ProblemCommandName: {
 		discordcommands.ProblemRemoveCommandName: func(c *context.InteractionContext) {
 			c.ProblemController.HandleRemoveProblemInteraction(c.Interaction)
@@ -130,6 +141,9 @@ var interactionComponentMap = map[discordcommands.Action]InteractionRouter{
 	},
 	discordcommands.RejectACProposal: func(c *context.InteractionContext) {
 		c.ACController.HandleRejectACProposalInteraction(c.Interaction)
+	},
+	discordcommands.VerifyJudgeLink: func(c *context.InteractionContext) {
+		c.JudgeController.HandleVerifyLinkInteraction(c.Interaction)
 	},
 }
 

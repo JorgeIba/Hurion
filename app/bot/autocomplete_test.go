@@ -97,7 +97,7 @@ func TestAutocompleteRestrictionsReturnEmptySuggestionsWithoutReadingCatalog(t *
 						}},
 					},
 				}}
-				bot.HandleInteractionEvent(nil, event, commands, commands)
+				bot.HandleInteractionEvent(nil, event, commands, commands, nil)
 				require.Len(t, responder.responses, 1)
 				response := responder.responses[0]
 				assert.Equal(t, discordgo.InteractionApplicationCommandAutocompleteResult, response.Type)

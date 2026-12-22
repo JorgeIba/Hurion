@@ -46,7 +46,8 @@ func ComponentAction(customID string) discordcommands.Action {
 		discordcommands.CancelProblemBatch,
 		discordcommands.CancelACBatch,
 		discordcommands.ApproveACProposal,
-		discordcommands.RejectACProposal:
+		discordcommands.RejectACProposal,
+		discordcommands.VerifyJudgeLink:
 		return discordcommands.Action(route)
 	default:
 		return ""

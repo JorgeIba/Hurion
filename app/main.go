@@ -11,12 +11,14 @@ import (
 	"github.com/JorgeIba/Hurion/app/authorization"
 	"github.com/JorgeIba/Hurion/app/bootstrap"
 	"github.com/JorgeIba/Hurion/app/bot"
+	"github.com/JorgeIba/Hurion/app/controllers/judge"
 	"github.com/JorgeIba/Hurion/app/controllers/mentor"
 	"github.com/JorgeIba/Hurion/app/data"
 	"github.com/JorgeIba/Hurion/app/dispatcher"
 	"github.com/JorgeIba/Hurion/app/infrastructure/storage"
 	"github.com/JorgeIba/Hurion/app/logger"
 	"github.com/JorgeIba/Hurion/app/providers"
+	"github.com/JorgeIba/Hurion/app/providers/judges/codeforces"
 	"github.com/JorgeIba/Hurion/app/script"
 	"github.com/JorgeIba/Hurion/app/services"
 	"github.com/JorgeIba/Hurion/app/workers"
@@ -102,7 +104,11 @@ func main() {
 		cfg.MentorRolesByClass(),
 	)
 
-	svcs := services.NewServices(db, authorizer)
+	judgeRegistry, err := services.NewJudgeRegistry(codeforces.New(codeforces.Options{BaseURL: os.Getenv("CODEFORCES_API_URL")}))
+	if err != nil {
+		log.Fatalf("Failed to build judge registry: %v", err)
+	}
+	svcs := services.NewServicesWithJudges(db, authorizer, judgeRegistry)
 
 	// Start background worker only if --exporter flag is set
 	if *exporterFlag {
@@ -140,6 +146,7 @@ func main() {
 	}
 	problemInteractionController := mentor.NewProblemInteractionController(svcs, responder)
 	acInteractionController := mentor.NewACInteractionController(svcs, provider, responder)
+	judgeInteractionController := judge.NewInteractionController(svcs, responder)
 	appBot := bot.NewBot(svcs, provider, sender, responder, botCfg)
 
 	// 8. Execute Application Behavior
@@ -174,10 +181,10 @@ func main() {
 		if err := bot.UpsertSlashCommands(session, applicationUser.ID, guildID); err != nil {
 			log.Fatalf("Failed to register guild slash commands: %v", err)
 		}
-		logger.Log.Infof("Upserted guild slash commands /problem and /ac in server %s", guildID)
+		logger.Log.Infof("Upserted guild slash commands /problem, /ac and /judge in server %s", guildID)
 
 		appBot.ConfigureSession(session)
-		appBot.RegisterHandlers(session, problemInteractionController, acInteractionController)
+		appBot.RegisterHandlers(session, problemInteractionController, acInteractionController, judgeInteractionController)
 
 		if err := session.Open(); err != nil {
 			log.Fatalf("Error opening Discord session: %v", err)

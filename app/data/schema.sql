@@ -52,3 +52,14 @@ CREATE TABLE IF NOT EXISTS pending_confirmations (
     FOREIGN KEY (problem_id) REFERENCES problems(id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, problem_id)
 );
+
+CREATE TABLE IF NOT EXISTS judge_accounts (
+    user_id        TEXT NOT NULL,
+    judge          TEXT NOT NULL,
+    handle         TEXT NOT NULL COLLATE NOCASE,
+    verified_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_synced_at TIMESTAMP,
+    PRIMARY KEY (user_id, judge),
+    UNIQUE (judge, handle),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);

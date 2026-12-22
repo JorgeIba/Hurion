@@ -212,3 +212,31 @@ func mapServiceRoleToDataRole(r service_model.ClassAccessRole) data.ClassAccessR
 		ClassCode: r.ClassCode,
 	}
 }
+
+func mapDataJudgeAccountToServiceJudgeAccount(a data.JudgeAccount) service_model.JudgeAccount {
+	return service_model.JudgeAccount{
+		UserID:       a.UserID,
+		Judge:        service_model.JudgeCode(a.Judge),
+		Handle:       a.Handle,
+		VerifiedAt:   a.VerifiedAt,
+		LastSyncedAt: a.LastSyncedAt,
+	}
+}
+
+func mapDataJudgeAccountsToServiceJudgeAccounts(accounts []data.JudgeAccount) []service_model.JudgeAccount {
+	result := make([]service_model.JudgeAccount, len(accounts))
+	for i, a := range accounts {
+		result[i] = mapDataJudgeAccountToServiceJudgeAccount(a)
+	}
+	return result
+}
+
+func mapServiceJudgeAccountToDataJudgeAccount(a service_model.JudgeAccount) data.JudgeAccount {
+	return data.JudgeAccount{
+		UserID:       a.UserID,
+		Judge:        string(a.Judge),
+		Handle:       a.Handle,
+		VerifiedAt:   a.VerifiedAt,
+		LastSyncedAt: a.LastSyncedAt,
+	}
+}

@@ -200,6 +200,21 @@ func (mr *MockDataStoreMockRecorder) DeleteClass(classID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteClass", reflect.TypeOf((*MockDataStore)(nil).DeleteClass), classID)
 }
 
+// DeleteJudgeAccount mocks base method.
+func (m *MockDataStore) DeleteJudgeAccount(userID, judge string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteJudgeAccount", userID, judge)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteJudgeAccount indicates an expected call of DeleteJudgeAccount.
+func (mr *MockDataStoreMockRecorder) DeleteJudgeAccount(userID, judge any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteJudgeAccount", reflect.TypeOf((*MockDataStore)(nil).DeleteJudgeAccount), userID, judge)
+}
+
 // EnsureUser mocks base method.
 func (m *MockDataStore) EnsureUser(user data.User) error {
 	m.ctrl.T.Helper()
@@ -423,6 +438,51 @@ func (mr *MockDataStoreMockRecorder) GetClassroomsByClassCode(classCode any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetClassroomsByClassCode", reflect.TypeOf((*MockDataStore)(nil).GetClassroomsByClassCode), classCode)
 }
 
+// GetJudgeAccount mocks base method.
+func (m *MockDataStore) GetJudgeAccount(userID, judge string) (data.JudgeAccount, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetJudgeAccount", userID, judge)
+	ret0, _ := ret[0].(data.JudgeAccount)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetJudgeAccount indicates an expected call of GetJudgeAccount.
+func (mr *MockDataStoreMockRecorder) GetJudgeAccount(userID, judge any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetJudgeAccount", reflect.TypeOf((*MockDataStore)(nil).GetJudgeAccount), userID, judge)
+}
+
+// GetJudgeAccountByHandle mocks base method.
+func (m *MockDataStore) GetJudgeAccountByHandle(judge, handle string) (data.JudgeAccount, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetJudgeAccountByHandle", judge, handle)
+	ret0, _ := ret[0].(data.JudgeAccount)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetJudgeAccountByHandle indicates an expected call of GetJudgeAccountByHandle.
+func (mr *MockDataStoreMockRecorder) GetJudgeAccountByHandle(judge, handle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetJudgeAccountByHandle", reflect.TypeOf((*MockDataStore)(nil).GetJudgeAccountByHandle), judge, handle)
+}
+
+// GetJudgeAccountsByUserID mocks base method.
+func (m *MockDataStore) GetJudgeAccountsByUserID(userID string) ([]data.JudgeAccount, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetJudgeAccountsByUserID", userID)
+	ret0, _ := ret[0].([]data.JudgeAccount)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetJudgeAccountsByUserID indicates an expected call of GetJudgeAccountsByUserID.
+func (mr *MockDataStoreMockRecorder) GetJudgeAccountsByUserID(userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetJudgeAccountsByUserID", reflect.TypeOf((*MockDataStore)(nil).GetJudgeAccountsByUserID), userID)
+}
+
 // GetPendingConfirmation mocks base method.
 func (m *MockDataStore) GetPendingConfirmation(messageID string) (string, int64, error) {
 	m.ctrl.T.Helper()
@@ -643,4 +703,18 @@ func (m *MockDataStore) ReplaceProblemByProblemID(problemID int64, problem data.
 func (mr *MockDataStoreMockRecorder) ReplaceProblemByProblemID(problemID, problem any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceProblemByProblemID", reflect.TypeOf((*MockDataStore)(nil).ReplaceProblemByProblemID), problemID, problem)
+}
+
+// SaveJudgeAccount mocks base method.
+func (m *MockDataStore) SaveJudgeAccount(account data.JudgeAccount, user data.User) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveJudgeAccount", account, user)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveJudgeAccount indicates an expected call of SaveJudgeAccount.
+func (mr *MockDataStoreMockRecorder) SaveJudgeAccount(account, user any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveJudgeAccount", reflect.TypeOf((*MockDataStore)(nil).SaveJudgeAccount), account, user)
 }
