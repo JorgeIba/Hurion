@@ -16,7 +16,7 @@ const (
 	acProposalRejectedColor = 0xED4245
 	// Retained to remove the pending label when resolving cards posted before this layout.
 	acProposalPendingText       = "Pending mentor review"
-	acProposalDescriptionFormat = "<@%s> submitted an AC proposal for: **[%d: %s](%s)**"
+	acProposalDescriptionFormat = "<@%s> submitted an AC proposal for: %s"
 	acProposalTitle             = "AC?"
 	acProposalRejectedByText    = " Rejected by "
 	acProposalApprovedByText    = " Approved by "
@@ -24,26 +24,36 @@ const (
 	acProposalApprovedTitle     = "AC Approved"
 )
 
-// Discord disables escaping in masked links for security reasons, so backslashes
-// appear in the label.
-// https://github.com/discord/discord-api-docs/issues/6185#issuecomment-1666006809
-func simpleProblemBrackets(name string) bool {
-	inside := false
+func hasUnclosedBracket(name string) bool {
+	// Discord tolerates stray closing brackets in link labels.
+	open := 0
 	for _, ch := range name {
 		switch ch {
 		case '[':
-			if inside {
-				return false
-			}
-			inside = true
+			open++
 		case ']':
-			if !inside {
-				return false
+			if open > 0 {
+				open--
 			}
-			inside = false
 		}
 	}
-	return !inside && !strings.Contains(name, "](")
+	return open > 0
+}
+
+func acProposalReference(problem service_model.Problem) string {
+	if strings.Contains(problem.Name, "](") {
+		return fmt.Sprintf("**[%d](%s)**: %s", problem.ID, problem.URL, inlineCode(problem.Name))
+	}
+
+	// Discord disables escaping in masked links for security reasons, so backslashes
+	// appear in the label.
+	// https://github.com/discord/discord-api-docs/issues/6185#issuecomment-1666006809
+	name := problem.Name
+	if hasUnclosedBracket(name) {
+		name = strings.NewReplacer("[", "", "]", "").Replace(name)
+	}
+
+	return fmt.Sprintf("**[%d: %s](%s)**", problem.ID, name, problem.URL)
 }
 
 func BuildACProposalMessage(
@@ -55,22 +65,7 @@ func BuildACProposalMessage(
 	approveID string,
 	rejectID string,
 ) *discordgo.MessageSend {
-	// Preserve the existing escaping for other Markdown characters.
-	problemName := strings.NewReplacer(
-		`\`, `\\`,
-		`*`, `\*`,
-		`_`, `\_`,
-		`~`, `\~`,
-		"`", "\\`",
-	).Replace(problem.Name)
-	if !simpleProblemBrackets(problem.Name) {
-		problemName = strings.NewReplacer(`[`, `\[`, `]`, `\]`).Replace(problemName)
-	}
-
-	description := fmt.Sprintf(
-		acProposalDescriptionFormat,
-		proposer.UserID, problem.ID, problemName, problem.URL,
-	)
+	description := fmt.Sprintf(acProposalDescriptionFormat, proposer.UserID, acProposalReference(problem))
 
 	card := &discordgo.MessageSend{
 		Embeds: []*discordgo.MessageEmbed{{

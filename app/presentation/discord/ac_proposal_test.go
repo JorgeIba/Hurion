@@ -109,15 +109,23 @@ func TestACProposalIdentifiesSameNamedStudentsWithoutAllowingMentionPings(t *tes
 
 func TestACProposalProblemBrackets(t *testing.T) {
 	for _, test := range []struct{ name, label string }{
-		{"Array[i]", "Array[i]"},
-		{"DP [Easy] [2026]", "DP [Easy] [2026]"},
-		{"Find ]", `Find \]`},
-		{"[Open", `\[Open`},
-		{"[[nested]]", `\[\[nested\]\]`},
-		{"[other](https://example.org)", `\[other\](https://example.org)`},
+		{"Array[i] + B[j]", "Array[i] + B[j]"},
+		{"Matrix [[1,2],[3,4]]", "Matrix [[1,2],[3,4]]"},
+		{"Find ] Element", "Find ] Element"},
+		{"[Open", "Open"},
+		{"]A[B", "AB"},
+		{"A_B * C ~ D", "A_B * C ~ D"},
 	} {
 		problem := service_model.Problem{ID: 5, Name: test.name, URL: "https://example.com"}
 		card := BuildACProposalMessage(service_model.User{}, problem, nil, "", "", "", "")
 		require.Contains(t, card.Embeds[0].Description, "**[5: "+test.label+"](https://example.com)**", test.name)
+	}
+}
+
+func TestACProposalLinksOnlyIDForLinkLikeNames(t *testing.T) {
+	for _, name := range []string{"[Other](https://example.org)", "End](https://example.org)"} {
+		problem := service_model.Problem{ID: 5, Name: name, URL: "https://example.com"}
+		card := BuildACProposalMessage(service_model.User{}, problem, nil, "", "", "", "")
+		require.Contains(t, card.Embeds[0].Description, "**[5](https://example.com)**: `"+name+"`")
 	}
 }
