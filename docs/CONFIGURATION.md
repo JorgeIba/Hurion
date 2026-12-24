@@ -19,6 +19,7 @@ cp config.example.yaml config.yaml
 | `whitelist_user_ids` | User IDs allowed by test mode. |
 | `whitelist_role_ids` | Role IDs allowed by test mode. |
 | `classes` | Class definitions used by Hurion. |
+| `github_notifications` | Optional. Announces GitHub pull requests in Discord. When the section is missing, the feature is off. |
 
 Each entry under `classes` supports:
 
@@ -30,6 +31,24 @@ Each entry under `classes` supports:
 | `role_ids` | Discord roles that give students access to the class. This is separate from mentor permissions. |
 | `mentor_role_id` | Optional class-specific mentor role. It replaces the global `mentor_role_id` for this class; an omitted or blank value inherits the global role. |
 
+`github_notifications` supports:
+
+| Field | Purpose |
+|---|---|
+| `poll_interval` | Optional Go duration such as `60s` or `2m`. Defaults to `60s`; the minimum is `30s`. |
+| `repos` | Required, at least one entry. Each repository can appear only once. |
+
+Each entry under `github_notifications.repos` supports:
+
+| Field | Purpose |
+|---|---|
+| `repo` | Required GitHub repository as `owner/name`. |
+| `channel_id` | Required Discord text channel for the announcements, for example `#bot-prs`. |
+| `mention_role_id` | Required Discord role pinged on every new pull request. |
+| `ignore_authors` | Optional GitHub logins whose pull requests are never announced, for example `dependabot[bot]`. |
+
+When the feature is first enabled, the pull requests that already exist are recorded without being announced.
+
 Use quoted strings for Discord IDs. To create classes and link the configured channels and student roles during startup, run the bot with `--seed`; this does not create Discord roles, channels, or problems. Configuration changes take effect after restarting Hurion. Mentor-role overrides load at startup without `--seed` and do not require a database migration. To limit the global mentor role's access to a class, define an override for that class; classes without an override continue to use the global role.
 
 ## Environment variable index
@@ -38,6 +57,7 @@ Use quoted strings for Discord IDs. To create classes and link the configured ch
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | Live bot | Discord bot credentials. See [Local Development](LOCAL_DEVELOPMENT.md). |
 | `DB_PATH` | Bot and containers | SQLite database location. See [Litestream](LITESTREAM.md). |
+| `GITHUB_TOKEN` | Bot | GitHub token for `github_notifications`. Use a fine-grained personal access token with read-only "Pull requests: read" access to the configured repositories. |
 | `WEB_UI_BASE_URL` | Bot | Base URL for the interactive `!score` link. See the [Web UI guide](WEB_UI.md). |
 | `PORT` | Local Go web server | HTTP listening port. See [Local Development](LOCAL_DEVELOPMENT.md). |
 | `EXPORTS_DIR` | Local Go web server | Directory for local scoreboard exports. See [Scoreboard Exporter](SCOREBOARD_EXPORTER.md). |

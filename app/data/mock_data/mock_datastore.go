@@ -11,6 +11,7 @@ package mock_data
 
 import (
 	reflect "reflect"
+	time "time"
 
 	data "github.com/JorgeIba/Hurion/app/data"
 	gomock "go.uber.org/mock/gomock"
@@ -423,6 +424,37 @@ func (mr *MockDataStoreMockRecorder) GetClassroomsByClassCode(classCode any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetClassroomsByClassCode", reflect.TypeOf((*MockDataStore)(nil).GetClassroomsByClassCode), classCode)
 }
 
+// GetGitHubPullRequestsByRepo mocks base method.
+func (m *MockDataStore) GetGitHubPullRequestsByRepo(repo string) ([]data.GitHubPullRequest, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetGitHubPullRequestsByRepo", repo)
+	ret0, _ := ret[0].([]data.GitHubPullRequest)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetGitHubPullRequestsByRepo indicates an expected call of GetGitHubPullRequestsByRepo.
+func (mr *MockDataStoreMockRecorder) GetGitHubPullRequestsByRepo(repo any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetGitHubPullRequestsByRepo", reflect.TypeOf((*MockDataStore)(nil).GetGitHubPullRequestsByRepo), repo)
+}
+
+// GetGitHubRepoPolledAt mocks base method.
+func (m *MockDataStore) GetGitHubRepoPolledAt(repo string) (time.Time, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetGitHubRepoPolledAt", repo)
+	ret0, _ := ret[0].(time.Time)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// GetGitHubRepoPolledAt indicates an expected call of GetGitHubRepoPolledAt.
+func (mr *MockDataStoreMockRecorder) GetGitHubRepoPolledAt(repo any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetGitHubRepoPolledAt", reflect.TypeOf((*MockDataStore)(nil).GetGitHubRepoPolledAt), repo)
+}
+
 // GetPendingConfirmation mocks base method.
 func (m *MockDataStore) GetPendingConfirmation(messageID string) (string, int64, error) {
 	m.ctrl.T.Helper()
@@ -545,6 +577,20 @@ func (mr *MockDataStoreMockRecorder) IsRoomRegistered(roomID any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IsRoomRegistered", reflect.TypeOf((*MockDataStore)(nil).IsRoomRegistered), roomID)
 }
 
+// MarkGitHubRepoPolled mocks base method.
+func (m *MockDataStore) MarkGitHubRepoPolled(repo string, polledAt time.Time, rows []data.GitHubPullRequest) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkGitHubRepoPolled", repo, polledAt, rows)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// MarkGitHubRepoPolled indicates an expected call of MarkGitHubRepoPolled.
+func (mr *MockDataStoreMockRecorder) MarkGitHubRepoPolled(repo, polledAt, rows any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkGitHubRepoPolled", reflect.TypeOf((*MockDataStore)(nil).MarkGitHubRepoPolled), repo, polledAt, rows)
+}
+
 // PatchProblemByProblemID mocks base method.
 func (m *MockDataStore) PatchProblemByProblemID(problemID int64, patch data.ProblemPatch) error {
 	m.ctrl.T.Helper()
@@ -643,4 +689,18 @@ func (m *MockDataStore) ReplaceProblemByProblemID(problemID int64, problem data.
 func (mr *MockDataStoreMockRecorder) ReplaceProblemByProblemID(problemID, problem any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceProblemByProblemID", reflect.TypeOf((*MockDataStore)(nil).ReplaceProblemByProblemID), problemID, problem)
+}
+
+// UpsertGitHubPullRequests mocks base method.
+func (m *MockDataStore) UpsertGitHubPullRequests(rows []data.GitHubPullRequest) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpsertGitHubPullRequests", rows)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpsertGitHubPullRequests indicates an expected call of UpsertGitHubPullRequests.
+func (mr *MockDataStoreMockRecorder) UpsertGitHubPullRequests(rows any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertGitHubPullRequests", reflect.TypeOf((*MockDataStore)(nil).UpsertGitHubPullRequests), rows)
 }
