@@ -24,6 +24,28 @@ const (
 	acProposalApprovedTitle     = "AC Approved"
 )
 
+// Discord disables escaping in masked links for security reasons, so backslashes
+// appear in the label.
+// https://github.com/discord/discord-api-docs/issues/6185#issuecomment-1666006809
+func simpleProblemBrackets(name string) bool {
+	inside := false
+	for _, ch := range name {
+		switch ch {
+		case '[':
+			if inside {
+				return false
+			}
+			inside = true
+		case ']':
+			if !inside {
+				return false
+			}
+			inside = false
+		}
+	}
+	return !inside && !strings.Contains(name, "](")
+}
+
 func BuildACProposalMessage(
 	proposer service_model.User,
 	problem service_model.Problem,
@@ -33,16 +55,17 @@ func BuildACProposalMessage(
 	approveID string,
 	rejectID string,
 ) *discordgo.MessageSend {
-	// Escape Markdown so problem names cannot break the bold link label.
+	// Preserve the existing escaping for other Markdown characters.
 	problemName := strings.NewReplacer(
 		`\`, `\\`,
-		`[`, `\[`,
-		`]`, `\]`,
 		`*`, `\*`,
 		`_`, `\_`,
 		`~`, `\~`,
 		"`", "\\`",
 	).Replace(problem.Name)
+	if !simpleProblemBrackets(problem.Name) {
+		problemName = strings.NewReplacer(`[`, `\[`, `]`, `\]`).Replace(problemName)
+	}
 
 	description := fmt.Sprintf(
 		acProposalDescriptionFormat,
