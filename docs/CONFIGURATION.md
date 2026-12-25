@@ -6,7 +6,7 @@ Hurion uses `config.yaml` for Discord server, role, and class IDs. Environment v
 cp config.example.yaml config.yaml
 ```
 
-`config.yaml` is read at startup and validated strictly. Environment variables do not override its YAML fields. Copy `.env.example` to `.env` only when using Docker Compose; local `make` commands do not load `.env` automatically.
+`config.yaml` is read at startup and validated strictly. To load another file, pass `--config <path>`. Offline scenarios use the committed `scenarios/config.yaml`. Environment variables do not override its YAML fields. Copy `.env.example` to `.env` only when using Docker Compose; local `make` commands do not load `.env` automatically.
 
 ## `config.yaml`
 
@@ -37,7 +37,7 @@ Use quoted strings for Discord IDs. To create classes and link the configured ch
 | Variable | Used by | Purpose and details |
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | Live bot | Discord bot credentials. See [Local Development](LOCAL_DEVELOPMENT.md). |
-| `DB_PATH` | Bot and containers | SQLite database location. See [Litestream](LITESTREAM.md). |
+| `DB_PATH` | Bot and containers | SQLite database location. See [Litestream](LITESTREAM.md). Offline mock runs use an in-memory database unless it is set. |
 | `WEB_UI_BASE_URL` | Bot | Base URL for the interactive `!score` link. See the [Web UI guide](WEB_UI.md). |
 | `PORT` | Local Go web server | HTTP listening port. See [Local Development](LOCAL_DEVELOPMENT.md). |
 | `EXPORTS_DIR` | Local Go web server | Directory for local scoreboard exports. See [Scoreboard Exporter](SCOREBOARD_EXPORTER.md). |
